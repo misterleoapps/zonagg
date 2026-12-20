@@ -49,6 +49,9 @@
   .burbuja{max-width:80%;padding:9px 13px;border-radius:16px;font-size:17px;font-weight:500;line-height:1.3;word-wrap:break-word;white-space:pre-wrap}
   .yo{align-self:flex-end;background:#39FF14;color:#041004;border-bottom-right-radius:4px}
   .el{align-self:flex-start;background:#0E1A0E;border:1px solid #1F3A1F;color:#E8FFE3;border-bottom-left-radius:4px}
+  .badge{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 8px;border-radius:13px;background:#39FF14;color:#041004;font-family:Orbitron,sans-serif;font-weight:800;font-size:13px;letter-spacing:0;flex-shrink:0;box-shadow:0 0 12px rgba(57,255,20,.5)}
+  .item.nuevo .u{color:#E8FFE3;font-weight:700}
+  .item.nuevo{border-color:#39FF14}
   .hora{display:block;font-size:12px;opacity:.65;margin-top:2px;text-align:right}
 </style>
 </head>
@@ -160,7 +163,7 @@
   <!-- Lista de chats -->
   <section class="screen" id="s-chats">
     <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-      <h1>CHATS</h1>
+      <h1>CHATS <span id="total-nuevos" class="badge" style="display:none;vertical-align:middle"></span></h1>
       <button class="back" id="b-perfil" aria-label="Mi perfil" style="width:auto;padding:0 14px;font-family:Rajdhani,sans-serif;font-weight:700;font-size:16px;color:#39FF14;letter-spacing:0;height:44px">Mi perfil</button>
     </div>
     <div>
@@ -224,7 +227,7 @@
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import {
     getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, serverTimestamp,
-    collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot
+    collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot, increment
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -423,7 +426,7 @@
       : d.toLocaleDateString("es", { day: "numeric", month: "short" });
   };
 
-  function itemJugador(apodo, ffId, sub, onClick) {
+  function itemJugador(apodo, ffId, sub, onClick, nuevos = 0) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "item";
@@ -433,6 +436,14 @@
     const n = document.createElement("div"); n.className = "n"; n.textContent = apodo;
     const u = document.createElement("div"); u.className = "u"; u.textContent = sub;
     t.append(n, u); b.append(av, t);
+    if (nuevos > 0) {
+      b.classList.add("nuevo");
+      const bd = document.createElement("span");
+      bd.className = "badge";
+      bd.textContent = nuevos > 99 ? "99+" : String(nuevos);
+      bd.setAttribute("aria-label", nuevos + " mensajes nuevos");
+      b.append(bd);
+    }
     b.addEventListener("click", onClick);
     return b;
   }
@@ -449,6 +460,7 @@
       const chats = snap.docs.map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => (b.actualizado?.toMillis?.() || 0) - (a.actualizado?.toMillis?.() || 0));
       $("sin-chats").style.display = chats.length ? "none" : "block";
+      let total = 0;
       chats.forEach(c => {
         const otro = c.miembros.find(m => m !== user.uid);
         const nombre = (c.nombres && c.nombres[otro]) || "Jugador";
@@ -456,8 +468,19 @@
         const previo = c.ultimo
           ? (c.ultimoDe === user.uid ? "Tú: " : "") + c.ultimo + (c.actualizado ? " · " + horaDe(c.actualizado) : "")
           : "Chat nuevo";
-        lista.append(itemJugador(nombre, ffId, previo, () => abrirChat({ uid: otro, apodo: nombre, ffId })));
+        let nuevos = (c.noLeidos && c.noLeidos[user.uid]) || 0;
+        // Si tengo este chat abierto, lo marco como leído
+        if (chatActual && chatActual.id === c.id && nuevos > 0) {
+          updateDoc(chatActual.ref, { ["noLeidos." + user.uid]: 0 }).catch(() => {});
+          nuevos = 0;
+        }
+        total += nuevos;
+        lista.append(itemJugador(nombre, ffId, previo, () => abrirChat({ uid: otro, apodo: nombre, ffId }), nuevos));
       });
+      const tn = $("total-nuevos");
+      tn.textContent = total > 99 ? "99+" : String(total);
+      tn.style.display = total > 0 ? "inline-flex" : "none";
+      document.title = total > 0 ? "(" + total + ") Zona GG" : "Zona GG";
     }, (e) => {
       $("m-buscar").textContent = e.code === "permission-denied"
         ? "Sin permiso para ver chats. Revisa las reglas de Firestore."
@@ -514,7 +537,8 @@
       return;
     }
     if (stopMensajes) stopMensajes();
-    chatActual = { id: chatId, ref };
+    chatActual = { id: chatId, ref, otro: otro.uid };
+    updateDoc(ref, { ["noLeidos." + user.uid]: 0 }).catch(() => {});
     const q = query(collection(ref, "mensajes"), orderBy("fecha"), limitToLast(100));
     stopMensajes = onSnapshot(q, (snap) => {
       const box = $("mensajes");
@@ -550,7 +574,7 @@
     $("texto").value = "";
     try {
       await addDoc(collection(chatActual.ref, "mensajes"), { de: user.uid, texto, fecha: serverTimestamp() });
-      await updateDoc(chatActual.ref, { ultimo: texto.slice(0, 80), ultimoDe: user.uid, actualizado: serverTimestamp() });
+      await updateDoc(chatActual.ref, { ultimo: texto.slice(0, 80), ultimoDe: user.uid, actualizado: serverTimestamp(), ["noLeidos." + chatActual.otro]: increment(1) });
     } catch (x) {
       $("texto").value = texto;
       $("m-conv").textContent = x.code === "permission-denied"

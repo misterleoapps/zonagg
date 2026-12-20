@@ -22,7 +22,7 @@ service cloud.firestore {
     match /chats/{chatId} {
       function esMiembro() { return request.auth.uid in resource.data.miembros; }
       function camposOk() {
-        return request.resource.data.keys().hasOnly(['miembros', 'nombres', 'ffIds', 'ultimo', 'ultimoDe', 'actualizado']);
+        return request.resource.data.keys().hasOnly(['miembros', 'nombres', 'ffIds', 'ultimo', 'ultimoDe', 'actualizado', 'noLeidos']);
       }
 
       allow read: if logueado() && esMiembro();
