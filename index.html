@@ -120,16 +120,47 @@
     <button class="link" id="b-reset">Olvidé mi contraseña</button>
   </section>
 
-  <!-- Sesión iniciada -->
+  <!-- Cargando -->
+  <section class="screen" id="s-loading">
+    <div class="grow"></div>
+    <h1 class="logo" style="font-size:28px">ZONA GG</h1>
+    <p class="sub" style="text-align:center">Cargando tu perfil...</p>
+    <div class="grow"></div>
+  </section>
+
+  <!-- ID de Free Fire / perfil -->
+  <section class="screen" id="s-ffid">
+    <div><h1 id="ff-title">TU ID DE FREE FIRE</h1><p class="sub" style="margin-top:8px">Vincula tu cuenta de Free Fire para que tus amigos te encuentren.</p></div>
+    <div>
+      <label for="ffid">ID DE FREE FIRE</label>
+      <input id="ffid" type="text" inputmode="numeric" maxlength="13" placeholder="Ej. 1234567890" style="font-family:Orbitron,sans-serif;letter-spacing:1px">
+      <p class="fine" style="text-align:left;margin-top:6px">Lo encuentras en tu perfil dentro del juego, debajo de tu nombre.</p>
+    </div>
+    <div>
+      <label for="apodo">TU APODO EN EL JUEGO</label>
+      <input id="apodo" type="text" maxlength="24" autocomplete="nickname" placeholder="Ej. MisterLeo">
+    </div>
+    <button class="btn" id="b-save">GUARDAR PERFIL</button>
+    <p class="msg" id="m-ff"></p>
+    <button class="link" id="b-cancel-edit" style="display:none">Cancelar</button>
+    <div class="grow"></div>
+    <button class="ghost" id="b-logout2">Cerrar sesión</button>
+  </section>
+
+  <!-- Perfil -->
   <section class="screen" id="s-home">
-    <h1>¡ENTRASTE! 🎮</h1>
-    <p class="sub">Tu sesión en Zona GG está activa.</p>
+    <h1>MI PERFIL 🎮</h1>
+    <div class="card" style="align-items:center;text-align:center;padding:24px 18px">
+      <div id="p-avatar" aria-hidden="true" style="width:84px;height:84px;border-radius:50%;border:2px solid #39FF14;box-shadow:0 0 20px rgba(57,255,20,.35);display:flex;align-items:center;justify-content:center;font-family:Orbitron,sans-serif;font-weight:800;font-size:32px;color:#39FF14;background:#050805"></div>
+      <div id="p-apodo" style="font-family:Orbitron,sans-serif;font-weight:800;font-size:22px;color:#E8FFE3;margin-top:6px;word-break:break-all"></div>
+      <div>ID Free Fire: <b id="p-ffid"></b></div>
+    </div>
     <div class="card">
       <div>Entraste con: <b id="u-method"></b></div>
       <div>Cuenta: <b id="u-id"></b></div>
-      <div style="font-size:14px;color:#7FA87A;word-break:break-all">ID de usuario: <span id="u-uid"></span></div>
     </div>
-    <p class="sub" style="font-size:16px;color:#7FA87A">Siguiente paso: vincular tu ID de Free Fire.</p>
+    <button class="ghost" id="b-edit">Editar perfil</button>
+    <p class="sub" style="font-size:16px;color:#7FA87A">Próximamente: chats con otros jugadores.</p>
     <div class="grow"></div>
     <button class="ghost" id="b-logout">Cerrar sesión</button>
   </section>
@@ -144,6 +175,9 @@
     RecaptchaVerifier, signInWithPhoneNumber,
     signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+  import {
+    getFirestore, doc, getDoc, setDoc, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const firebaseConfig = {
     apiKey: "AIzaSyBLL2R7S1BLucBOhE-PVFGtJXiDmoqrYIM",
@@ -158,6 +192,7 @@
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
   auth.languageCode = "es";
+  const db = getFirestore(app);
 
   const $ = (id) => document.getElementById(id);
   const show = (id) => {
@@ -248,16 +283,72 @@
 
   // ---- Sesión ----
   $("b-logout").addEventListener("click", () => signOut(auth));
+  $("b-logout2").addEventListener("click", () => signOut(auth));
 
-  onAuthStateChanged(auth, (user) => {
+  // ---- Perfil del jugador (Firestore: jugadores/{uid}) ----
+  let perfil = null;
+
+  function pintarPerfil(user) {
+    $("u-method").textContent = user.phoneNumber ? "Celular" : "Correo";
+    $("u-id").textContent = user.phoneNumber || user.email;
+    $("p-apodo").textContent = perfil.apodo;
+    $("p-ffid").textContent = perfil.ffId;
+    $("p-avatar").textContent = perfil.apodo.trim().charAt(0).toUpperCase();
+    show("s-home");
+  }
+
+  function abrirEditor(editando) {
+    $("ff-title").textContent = editando ? "EDITAR PERFIL" : "TU ID DE FREE FIRE";
+    $("ffid").value = perfil ? perfil.ffId : "";
+    $("apodo").value = perfil ? perfil.apodo : "";
+    $("b-cancel-edit").style.display = editando ? "block" : "none";
+    show("s-ffid");
+  }
+
+  $("b-edit").addEventListener("click", () => abrirEditor(true));
+  $("b-cancel-edit").addEventListener("click", () => auth.currentUser && pintarPerfil(auth.currentUser));
+
+  $("b-save").addEventListener("click", async () => {
+    const m = $("m-ff");
+    const user = auth.currentUser;
+    if (!user) { show("s-welcome"); return; }
+    const ffId = $("ffid").value.replace(/\D/g, "");
+    const apodo = $("apodo").value.trim();
+    if (ffId.length < 6 || ffId.length > 13) { m.textContent = "El ID de Free Fire tiene entre 6 y 13 números."; return; }
+    if (apodo.length < 2) { m.textContent = "Escribe tu apodo (mínimo 2 letras)."; return; }
+    $("b-save").disabled = true;
+    ok(m, "Guardando...");
+    try {
+      const datos = { ffId, apodo, actualizado: serverTimestamp() };
+      if (!perfil) datos.creado = serverTimestamp();
+      await setDoc(doc(db, "jugadores", user.uid), datos, { merge: true });
+      perfil = { ...(perfil || {}), ffId, apodo };
+      pintarPerfil(user);
+    } catch (e) {
+      m.classList.remove("ok");
+      m.textContent = e.code === "permission-denied"
+        ? "Sin permiso para guardar. Revisa las reglas de Firestore."
+        : "No se pudo guardar: " + (e.code || e.message);
+    } finally {
+      $("b-save").disabled = false;
+    }
+  });
+
+  onAuthStateChanged(auth, async (user) => {
     if (user) {
-      const byPhone = !!user.phoneNumber;
-      $("u-method").textContent = byPhone ? "Celular" : "Correo";
-      $("u-id").textContent = user.phoneNumber || user.email;
-      $("u-uid").textContent = user.uid;
-      show("s-home");
-    } else if ($("s-home").classList.contains("on")) {
-      show("s-welcome");
+      show("s-loading");
+      try {
+        const snap = await getDoc(doc(db, "jugadores", user.uid));
+        perfil = snap.exists() ? snap.data() : null;
+      } catch (e) {
+        perfil = null;
+      }
+      if (perfil && perfil.ffId && perfil.apodo) pintarPerfil(user);
+      else abrirEditor(false);
+    } else {
+      perfil = null;
+      const enSesion = ["s-home", "s-ffid", "s-loading"].some(id => $(id).classList.contains("on"));
+      if (enSesion) show("s-welcome");
     }
   });
 </script>
