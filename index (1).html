@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zona GG</title>
+<meta name="theme-color" content="#050805">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#050805;color:#E8FFE3;font-family:Rajdhani,sans-serif;min-height:100%}
+  a{color:#39FF14}
+  .app{max-width:440px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;padding:24px 28px 36px}
+  .screen{display:none;flex-direction:column;gap:22px;flex-grow:1}
+  .screen.on{display:flex}
+  h1{margin:0;font-family:Orbitron,sans-serif;font-weight:800;font-size:26px;color:#39FF14;letter-spacing:1px}
+  .logo{font-family:Orbitron,sans-serif;font-weight:800;font-size:44px;color:#39FF14;letter-spacing:2px;text-shadow:0 0 24px rgba(57,255,20,.5);text-align:center;margin:0}
+  .by{text-align:center;color:#7FA87A;font-size:16px;font-weight:600;margin:-14px 0 0;letter-spacing:1px}
+  p.sub{margin:0;font-size:18px;font-weight:500;color:#B8E6B0;line-height:1.3}
+  label{font-size:15px;font-weight:700;color:#B8E6B0;letter-spacing:1px;display:block;margin-bottom:6px}
+  input,select{height:56px;padding:0 16px;border-radius:12px;border:1.5px solid #1F3A1F;background:#0A120A;color:#E8FFE3;font-family:Rajdhani,sans-serif;font-size:18px;font-weight:600;outline:none;width:100%}
+  input:focus,select:focus{border-color:#39FF14;box-shadow:0 0 16px rgba(57,255,20,.2)}
+  input::placeholder{color:#6E946A}
+  .row{display:flex;gap:10px}
+  .row select{width:120px;flex-shrink:0;padding:0 8px}
+  .code{font-family:Orbitron,sans-serif;font-size:26px;letter-spacing:10px;text-align:center}
+  button{font-family:Orbitron,sans-serif;font-weight:800;font-size:15px;letter-spacing:2px;height:56px;border-radius:14px;border:0;cursor:pointer;width:100%}
+  .btn{background:#39FF14;color:#041004;box-shadow:0 0 24px rgba(57,255,20,.45)}
+  .btn:disabled{opacity:.5;box-shadow:none}
+  .ghost{background:#0E140E;border:1px solid #1F3A1F;color:#E8FFE3;font-family:Rajdhani,sans-serif;font-size:18px;letter-spacing:0;font-weight:700}
+  .link{background:none;color:#39FF14;font-family:Rajdhani,sans-serif;font-size:17px;letter-spacing:0;font-weight:600;height:44px}
+  .back{width:44px;height:44px;border:1px solid #1F3A1F;border-radius:12px;background:none;display:flex;align-items:center;justify-content:center}
+  .msg{min-height:22px;font-size:16px;font-weight:600;color:#FF6B6B;margin:0}
+  .msg.ok{color:#39FF14}
+  .fine{margin:0;text-align:center;font-size:14px;color:#7FA87A;line-height:1.4}
+  .card{background:#0A120A;border:1px solid #1F3A1F;border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:8px;font-size:17px}
+  .card b{color:#39FF14;font-weight:700}
+  .grow{flex-grow:1}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Bienvenida -->
+  <section class="screen on" id="s-welcome">
+    <div class="grow"></div>
+    <h1 class="logo">ZONA GG</h1>
+    <p class="by">by Novaline Games</p>
+    <p class="sub" style="text-align:center">El chat de los gamers de Free Fire.</p>
+    <div class="grow"></div>
+    <button class="btn" data-go="s-phone">ENTRAR CON CELULAR</button>
+    <button class="ghost" data-go="s-email">Entrar con correo</button>
+  </section>
+
+  <!-- Celular -->
+  <section class="screen" id="s-phone">
+    <button class="back" data-go="s-welcome" aria-label="Volver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#39FF14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div><h1>INICIAR SESIÓN</h1><p class="sub" style="margin-top:8px">Escribe tu número y te mandamos un código por SMS.</p></div>
+    <div>
+      <label for="tel">NÚMERO DE CELULAR</label>
+      <div class="row">
+        <select id="cc" aria-label="Código de país">
+          <option value="+1">+1 US/RD/PR</option>
+          <option value="+52">+52 MX</option>
+          <option value="+53">+53 CU</option>
+          <option value="+54">+54 AR</option>
+          <option value="+55">+55 BR</option>
+          <option value="+56">+56 CL</option>
+          <option value="+57">+57 CO</option>
+          <option value="+58">+58 VE</option>
+          <option value="+51">+51 PE</option>
+          <option value="+591">+591 BO</option>
+          <option value="+593">+593 EC</option>
+          <option value="+592">+592 GY</option>
+          <option value="+595">+595 PY</option>
+          <option value="+598">+598 UY</option>
+          <option value="+502">+502 GT</option>
+          <option value="+503">+503 SV</option>
+          <option value="+504">+504 HN</option>
+          <option value="+505">+505 NI</option>
+          <option value="+506">+506 CR</option>
+          <option value="+507">+507 PA</option>
+        </select>
+        <input id="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="510 555 0123">
+      </div>
+    </div>
+    <button class="btn" id="b-send">ENVIAR CÓDIGO</button>
+    <p class="msg" id="m-phone"></p>
+    <button class="link" data-go="s-email">¿No te llega el SMS? Entra con tu correo</button>
+    <div class="grow"></div>
+    <p class="fine">Pueden aplicar cargos de tu compañía por mensajes SMS.</p>
+  </section>
+
+  <!-- Código -->
+  <section class="screen" id="s-code">
+    <button class="back" data-go="s-phone" aria-label="Volver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#39FF14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div><h1>CÓDIGO SMS</h1><p class="sub" style="margin-top:8px">Escribe el código de 6 dígitos que mandamos a <b id="sent-to" style="color:#39FF14"></b></p></div>
+    <div>
+      <label for="code">CÓDIGO</label>
+      <input id="code" class="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••">
+    </div>
+    <button class="btn" id="b-verify">VERIFICAR</button>
+    <p class="msg" id="m-code"></p>
+  </section>
+
+  <!-- Correo -->
+  <section class="screen" id="s-email">
+    <button class="back" data-go="s-welcome" aria-label="Volver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#39FF14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div><h1>CON CORREO</h1><p class="sub" style="margin-top:8px">Entra o crea tu cuenta con tu correo.</p></div>
+    <div><label for="email">CORREO</label><input id="email" type="email" autocomplete="email" placeholder="tucorreo@gmail.com"></div>
+    <div><label for="pass">CONTRASEÑA</label><input id="pass" type="password" autocomplete="current-password" placeholder="Mínimo 6 caracteres"></div>
+    <button class="btn" id="b-login">ENTRAR</button>
+    <button class="ghost" id="b-register">Crear cuenta nueva</button>
+    <p class="msg" id="m-email"></p>
+    <button class="link" id="b-reset">Olvidé mi contraseña</button>
+  </section>
+
+  <!-- Sesión iniciada -->
+  <section class="screen" id="s-home">
+    <h1>¡ENTRASTE! 🎮</h1>
+    <p class="sub">Tu sesión en Zona GG está activa.</p>
+    <div class="card">
+      <div>Entraste con: <b id="u-method"></b></div>
+      <div>Cuenta: <b id="u-id"></b></div>
+      <div style="font-size:14px;color:#7FA87A;word-break:break-all">ID de usuario: <span id="u-uid"></span></div>
+    </div>
+    <p class="sub" style="font-size:16px;color:#7FA87A">Siguiente paso: vincular tu ID de Free Fire.</p>
+    <div class="grow"></div>
+    <button class="ghost" id="b-logout">Cerrar sesión</button>
+  </section>
+
+  <div id="recaptcha"></div>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+  import {
+    getAuth, onAuthStateChanged, signOut,
+    RecaptchaVerifier, signInWithPhoneNumber,
+    signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
+  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyBLL2R7S1BLucBOhE-PVFGtJXiDmoqrYIM",
+    authDomain: "zona-9556b.firebaseapp.com",
+    projectId: "zona-9556b",
+    storageBucket: "zona-9556b.firebasestorage.app",
+    messagingSenderId: "959241901537",
+    appId: "1:959241901537:web:41e1931d2fded74462aea0",
+    measurementId: "G-23J3KKEZXT"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  auth.languageCode = "es";
+
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => {
+    document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+    document.querySelectorAll(".msg").forEach(m => { m.textContent = ""; m.classList.remove("ok"); });
+  };
+  document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => show(b.dataset.go)));
+
+  const errores = {
+    "auth/invalid-phone-number": "Ese número no es válido. Revisa el código de país.",
+    "auth/missing-phone-number": "Escribe tu número.",
+    "auth/too-many-requests": "Demasiados intentos. Espera un rato y vuelve a probar.",
+    "auth/quota-exceeded": "Se acabaron los SMS de hoy. Entra con tu correo.",
+    "auth/operation-not-allowed": "Ese país no está habilitado para SMS. Entra con tu correo.",
+    "auth/invalid-verification-code": "Código incorrecto. Revísalo.",
+    "auth/code-expired": "El código venció. Pide uno nuevo.",
+    "auth/captcha-check-failed": "Falló la verificación. Recarga la página.",
+    "auth/unauthorized-domain": "Este sitio no está autorizado en Firebase todavía.",
+    "auth/invalid-email": "Ese correo no es válido.",
+    "auth/missing-password": "Escribe tu contraseña.",
+    "auth/weak-password": "La contraseña debe tener mínimo 6 caracteres.",
+    "auth/email-already-in-use": "Ese correo ya tiene cuenta. Toca ENTRAR.",
+    "auth/invalid-credential": "Correo o contraseña incorrectos. Si no tienes cuenta, toca Crear cuenta nueva.",
+    "auth/user-not-found": "No hay cuenta con ese correo. Toca Crear cuenta nueva.",
+    "auth/wrong-password": "Contraseña incorrecta.",
+    "auth/network-request-failed": "Sin conexión. Revisa tu internet."
+  };
+  const err = (el, e) => { el.classList.remove("ok"); el.textContent = errores[e.code] || ("Error: " + (e.code || e.message)); };
+  const ok = (el, t) => { el.classList.add("ok"); el.textContent = t; };
+
+  // ---- Celular ----
+  let verifier = null;
+  let confirmation = null;
+  function getVerifier() {
+    if (!verifier) verifier = new RecaptchaVerifier(auth, "recaptcha", { size: "invisible" });
+    return verifier;
+  }
+
+  $("b-send").addEventListener("click", async () => {
+    const m = $("m-phone");
+    const digits = $("tel").value.replace(/\D/g, "");
+    if (digits.length < 6) { m.textContent = "Escribe tu número completo."; return; }
+    const full = $("cc").value + digits;
+    $("b-send").disabled = true;
+    ok(m, "Enviando código...");
+    try {
+      confirmation = await signInWithPhoneNumber(auth, full, getVerifier());
+      $("sent-to").textContent = full;
+      show("s-code");
+      $("code").focus();
+    } catch (e) {
+      err(m, e);
+      try { verifier && verifier.clear(); } catch (_) {}
+      verifier = null;
+    } finally {
+      $("b-send").disabled = false;
+    }
+  });
+
+  $("b-verify").addEventListener("click", async () => {
+    const m = $("m-code");
+    const code = $("code").value.replace(/\D/g, "");
+    if (code.length !== 6) { m.textContent = "El código tiene 6 dígitos."; return; }
+    if (!confirmation) { show("s-phone"); return; }
+    $("b-verify").disabled = true;
+    try { await confirmation.confirm(code); }
+    catch (e) { err(m, e); }
+    finally { $("b-verify").disabled = false; }
+  });
+
+  // ---- Correo ----
+  const creds = () => [$("email").value.trim(), $("pass").value];
+  $("b-login").addEventListener("click", async () => {
+    const [e, p] = creds();
+    try { await signInWithEmailAndPassword(auth, e, p); } catch (x) { err($("m-email"), x); }
+  });
+  $("b-register").addEventListener("click", async () => {
+    const [e, p] = creds();
+    try { await createUserWithEmailAndPassword(auth, e, p); } catch (x) { err($("m-email"), x); }
+  });
+  $("b-reset").addEventListener("click", async () => {
+    const m = $("m-email");
+    const e = $("email").value.trim();
+    if (!e) { m.textContent = "Escribe tu correo arriba primero."; return; }
+    try { await sendPasswordResetEmail(auth, e); ok(m, "Te mandamos un correo para cambiar tu contraseña."); }
+    catch (x) { err(m, x); }
+  });
+
+  // ---- Sesión ----
+  $("b-logout").addEventListener("click", () => signOut(auth));
+
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      const byPhone = !!user.phoneNumber;
+      $("u-method").textContent = byPhone ? "Celular" : "Correo";
+      $("u-id").textContent = user.phoneNumber || user.email;
+      $("u-uid").textContent = user.uid;
+      show("s-home");
+    } else if ($("s-home").classList.contains("on")) {
+      show("s-welcome");
+    }
+  });
+</script>
+</body>
+</html>
