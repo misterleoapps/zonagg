@@ -40,6 +40,16 @@
   .grecaptcha-badge{visibility:hidden !important}
   .recap{margin:0;text-align:center;font-size:12px;color:#5E7F5A;line-height:1.4}
   .recap a{color:#7FA87A}
+  #s-conv.on{height:calc(100vh - 60px);height:calc(100dvh - 60px)}
+  .avatar{width:44px;height:44px;flex-shrink:0;border-radius:50%;border:2px solid #39FF14;display:flex;align-items:center;justify-content:center;font-family:Orbitron,sans-serif;font-weight:800;font-size:18px;color:#39FF14;background:#050805}
+  .item{display:flex;align-items:center;gap:12px;width:100%;height:auto;min-height:68px;padding:10px 14px;border-radius:14px;background:#0A120A;border:1px solid #1F3A1F;color:#E8FFE3;text-align:left;font-family:Rajdhani,sans-serif;letter-spacing:0;font-weight:600;font-size:16px}
+  .item .t{min-width:0;flex-grow:1}
+  .item .n{font-family:Orbitron,sans-serif;font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .item .u{color:#7FA87A;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .burbuja{max-width:80%;padding:9px 13px;border-radius:16px;font-size:17px;font-weight:500;line-height:1.3;word-wrap:break-word;white-space:pre-wrap}
+  .yo{align-self:flex-end;background:#39FF14;color:#041004;border-bottom-right-radius:4px}
+  .el{align-self:flex-start;background:#0E1A0E;border:1px solid #1F3A1F;color:#E8FFE3;border-bottom-left-radius:4px}
+  .hora{display:block;font-size:12px;opacity:.65;margin-top:2px;text-align:right}
 </style>
 </head>
 <body>
@@ -147,8 +157,46 @@
     <button class="ghost" id="b-logout2">Cerrar sesión</button>
   </section>
 
+  <!-- Lista de chats -->
+  <section class="screen" id="s-chats">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+      <h1>CHATS</h1>
+      <button class="back" id="b-perfil" aria-label="Mi perfil" style="width:auto;padding:0 14px;font-family:Rajdhani,sans-serif;font-weight:700;font-size:16px;color:#39FF14;letter-spacing:0;height:44px">Mi perfil</button>
+    </div>
+    <div>
+      <label for="buscar">BUSCAR JUGADOR POR ID DE FREE FIRE</label>
+      <div class="row">
+        <input id="buscar" type="text" inputmode="numeric" maxlength="13" placeholder="ID del jugador">
+        <button class="btn" id="b-buscar" style="width:110px;flex-shrink:0;font-size:13px;letter-spacing:1px">BUSCAR</button>
+      </div>
+    </div>
+    <p class="msg" id="m-buscar"></p>
+    <div id="resultado"></div>
+    <div id="lista-chats" style="display:flex;flex-direction:column;gap:10px"></div>
+    <p class="sub" id="sin-chats" style="font-size:16px;color:#7FA87A;text-align:center;display:none">Todavía no tienes chats. Busca a un amigo por su ID de Free Fire.</p>
+  </section>
+
+  <!-- Conversación -->
+  <section class="screen" id="s-conv" style="gap:12px">
+    <div style="display:flex;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid #1F3A1F">
+      <button class="back" id="b-volver-chats" aria-label="Volver a chats"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#39FF14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+      <div class="avatar" id="c-avatar" aria-hidden="true"></div>
+      <div style="min-width:0">
+        <div id="c-nombre" style="font-family:Orbitron,sans-serif;font-weight:800;font-size:17px;color:#E8FFE3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
+        <div id="c-ffid" style="font-size:14px;color:#7FA87A"></div>
+      </div>
+    </div>
+    <div id="mensajes" style="flex-grow:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 0;min-height:0"></div>
+    <p class="msg" id="m-conv" style="min-height:0"></p>
+    <form id="f-enviar" class="row" style="padding-top:6px">
+      <input id="texto" type="text" maxlength="1000" autocomplete="off" placeholder="Escribe un mensaje..." aria-label="Mensaje">
+      <button class="btn" type="submit" aria-label="Enviar" style="width:56px;flex-shrink:0;padding:0;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#041004" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></button>
+    </form>
+  </section>
+
   <!-- Perfil -->
   <section class="screen" id="s-home">
+    <button class="back" data-go="s-chats" aria-label="Volver a chats"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#39FF14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
     <h1>MI PERFIL 🎮</h1>
     <div class="card" style="align-items:center;text-align:center;padding:24px 18px">
       <div id="p-avatar" aria-hidden="true" style="width:84px;height:84px;border-radius:50%;border:2px solid #39FF14;box-shadow:0 0 20px rgba(57,255,20,.35);display:flex;align-items:center;justify-content:center;font-family:Orbitron,sans-serif;font-weight:800;font-size:32px;color:#39FF14;background:#050805"></div>
@@ -160,7 +208,6 @@
       <div>Cuenta: <b id="u-id"></b></div>
     </div>
     <button class="ghost" id="b-edit">Editar perfil</button>
-    <p class="sub" style="font-size:16px;color:#7FA87A">Próximamente: chats con otros jugadores.</p>
     <div class="grow"></div>
     <button class="ghost" id="b-logout">Cerrar sesión</button>
   </section>
@@ -176,7 +223,8 @@
     signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import {
-    getFirestore, doc, getDoc, setDoc, serverTimestamp
+    getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, serverTimestamp,
+    collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -293,9 +341,10 @@
     $("u-id").textContent = user.phoneNumber || user.email;
     $("p-apodo").textContent = perfil.apodo;
     $("p-ffid").textContent = perfil.ffId;
-    $("p-avatar").textContent = perfil.apodo.trim().charAt(0).toUpperCase();
+    $("p-avatar").textContent = inicial(perfil.apodo);
     show("s-home");
   }
+  const inicial = (t) => (t || "?").trim().charAt(0).toUpperCase() || "?";
 
   function abrirEditor(editando) {
     $("ff-title").textContent = editando ? "EDITAR PERFIL" : "TU ID DE FREE FIRE";
@@ -322,8 +371,9 @@
       const datos = { ffId, apodo, actualizado: serverTimestamp() };
       if (!perfil) datos.creado = serverTimestamp();
       await setDoc(doc(db, "jugadores", user.uid), datos, { merge: true });
+      const editando = !!perfil;
       perfil = { ...(perfil || {}), ffId, apodo };
-      pintarPerfil(user);
+      if (editando) pintarPerfil(user); else iniciarChats(user);
     } catch (e) {
       m.classList.remove("ok");
       m.textContent = e.code === "permission-denied"
@@ -343,12 +393,169 @@
       } catch (e) {
         perfil = null;
       }
-      if (perfil && perfil.ffId && perfil.apodo) pintarPerfil(user);
+      if (perfil && perfil.ffId && perfil.apodo) iniciarChats(user);
       else abrirEditor(false);
     } else {
       perfil = null;
-      const enSesion = ["s-home", "s-ffid", "s-loading"].some(id => $(id).classList.contains("on"));
+      detenerChats();
+      const enSesion = ["s-home", "s-ffid", "s-loading", "s-chats", "s-conv"].some(id => $(id).classList.contains("on"));
       if (enSesion) show("s-welcome");
+    }
+  });
+
+  // ---- Chats ----
+  // chats/{uidA_uidB}: miembros [uidA, uidB] (ordenados), nombres {uid: apodo}, ffIds {uid: ffId},
+  //                    ultimo, ultimoDe, actualizado
+  // chats/{id}/mensajes/{auto}: de, texto, fecha
+  let stopLista = null, stopMensajes = null, chatActual = null;
+
+  function detenerChats() {
+    if (stopLista) { stopLista(); stopLista = null; }
+    if (stopMensajes) { stopMensajes(); stopMensajes = null; }
+    chatActual = null;
+  }
+
+  const horaDe = (ts) => {
+    if (!ts || !ts.toDate) return "";
+    const d = ts.toDate(), hoy = new Date();
+    return d.toDateString() === hoy.toDateString()
+      ? d.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" })
+      : d.toLocaleDateString("es", { day: "numeric", month: "short" });
+  };
+
+  function itemJugador(apodo, ffId, sub, onClick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "item";
+    const av = document.createElement("div");
+    av.className = "avatar"; av.setAttribute("aria-hidden", "true"); av.textContent = inicial(apodo);
+    const t = document.createElement("div"); t.className = "t";
+    const n = document.createElement("div"); n.className = "n"; n.textContent = apodo;
+    const u = document.createElement("div"); u.className = "u"; u.textContent = sub;
+    t.append(n, u); b.append(av, t);
+    b.addEventListener("click", onClick);
+    return b;
+  }
+
+  function iniciarChats(user) {
+    detenerChats();
+    $("buscar").value = "";
+    $("resultado").textContent = "";
+    show("s-chats");
+    const q = query(collection(db, "chats"), where("miembros", "array-contains", user.uid));
+    stopLista = onSnapshot(q, (snap) => {
+      const lista = $("lista-chats");
+      lista.textContent = "";
+      const chats = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (b.actualizado?.toMillis?.() || 0) - (a.actualizado?.toMillis?.() || 0));
+      $("sin-chats").style.display = chats.length ? "none" : "block";
+      chats.forEach(c => {
+        const otro = c.miembros.find(m => m !== user.uid);
+        const nombre = (c.nombres && c.nombres[otro]) || "Jugador";
+        const ffId = (c.ffIds && c.ffIds[otro]) || "";
+        const previo = c.ultimo
+          ? (c.ultimoDe === user.uid ? "Tú: " : "") + c.ultimo + (c.actualizado ? " · " + horaDe(c.actualizado) : "")
+          : "Chat nuevo";
+        lista.append(itemJugador(nombre, ffId, previo, () => abrirChat({ uid: otro, apodo: nombre, ffId })));
+      });
+    }, (e) => {
+      $("m-buscar").textContent = e.code === "permission-denied"
+        ? "Sin permiso para ver chats. Revisa las reglas de Firestore."
+        : "No se pudieron cargar los chats: " + (e.code || e.message);
+    });
+  }
+
+  $("b-perfil").addEventListener("click", () => auth.currentUser && pintarPerfil(auth.currentUser));
+
+  $("b-buscar").addEventListener("click", async () => {
+    const m = $("m-buscar"), res = $("resultado");
+    const user = auth.currentUser;
+    res.textContent = ""; m.textContent = ""; m.classList.remove("ok");
+    const id = $("buscar").value.replace(/\D/g, "");
+    if (id.length < 6) { m.textContent = "Escribe un ID de Free Fire válido."; return; }
+    if (perfil && id === perfil.ffId) { m.textContent = "Ese es tu propio ID 😄"; return; }
+    ok(m, "Buscando...");
+    try {
+      const snap = await getDocs(query(collection(db, "jugadores"), where("ffId", "==", id), limit(5)));
+      const otros = snap.docs.filter(d => d.id !== user.uid);
+      m.textContent = "";
+      if (!otros.length) { m.classList.remove("ok"); m.textContent = "Ese jugador todavía no está en Zona GG."; return; }
+      otros.forEach(d => {
+        const j = d.data();
+        res.append(itemJugador(j.apodo, j.ffId, "ID " + j.ffId + " · Toca para chatear", () => abrirChat({ uid: d.id, apodo: j.apodo, ffId: j.ffId })));
+      });
+    } catch (e) {
+      m.classList.remove("ok");
+      m.textContent = "No se pudo buscar: " + (e.code || e.message);
+    }
+  });
+  $("buscar").addEventListener("keydown", (e) => { if (e.key === "Enter") $("b-buscar").click(); });
+
+  async function abrirChat(otro) {
+    const user = auth.currentUser;
+    if (!user || !perfil) return;
+    const miembros = [user.uid, otro.uid].sort();
+    const chatId = miembros.join("_");
+    const ref = doc(db, "chats", chatId);
+    $("c-nombre").textContent = otro.apodo;
+    $("c-ffid").textContent = otro.ffId ? "ID " + otro.ffId : "";
+    $("c-avatar").textContent = inicial(otro.apodo);
+    $("mensajes").textContent = "";
+    $("m-conv").textContent = "";
+    show("s-conv");
+    try {
+      await setDoc(ref, {
+        miembros,
+        nombres: { [user.uid]: perfil.apodo, [otro.uid]: otro.apodo },
+        ffIds: { [user.uid]: perfil.ffId, [otro.uid]: otro.ffId || "" }
+      }, { merge: true });
+    } catch (e) {
+      $("m-conv").textContent = "No se pudo abrir el chat: " + (e.code || e.message);
+      return;
+    }
+    if (stopMensajes) stopMensajes();
+    chatActual = { id: chatId, ref };
+    const q = query(collection(ref, "mensajes"), orderBy("fecha"), limitToLast(100));
+    stopMensajes = onSnapshot(q, (snap) => {
+      const box = $("mensajes");
+      box.textContent = "";
+      snap.docs.forEach(d => {
+        const msg = d.data({ serverTimestamps: "estimate" });
+        const b = document.createElement("div");
+        b.className = "burbuja " + (msg.de === user.uid ? "yo" : "el");
+        b.textContent = msg.texto;
+        const h = document.createElement("span");
+        h.className = "hora"; h.textContent = horaDe(msg.fecha);
+        b.append(h);
+        box.append(b);
+      });
+      box.scrollTop = box.scrollHeight;
+    }, (e) => {
+      $("m-conv").textContent = "No se pudieron cargar los mensajes: " + (e.code || e.message);
+    });
+    $("texto").focus();
+  }
+
+  $("b-volver-chats").addEventListener("click", () => {
+    if (stopMensajes) { stopMensajes(); stopMensajes = null; }
+    chatActual = null;
+    show("s-chats");
+  });
+
+  $("f-enviar").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const user = auth.currentUser;
+    const texto = $("texto").value.trim();
+    if (!texto || !chatActual || !user) return;
+    $("texto").value = "";
+    try {
+      await addDoc(collection(chatActual.ref, "mensajes"), { de: user.uid, texto, fecha: serverTimestamp() });
+      await updateDoc(chatActual.ref, { ultimo: texto.slice(0, 80), ultimoDe: user.uid, actualizado: serverTimestamp() });
+    } catch (x) {
+      $("texto").value = texto;
+      $("m-conv").textContent = x.code === "permission-denied"
+        ? "Sin permiso para enviar. Revisa las reglas de Firestore."
+        : "No se pudo enviar: " + (x.code || x.message);
     }
   });
 </script>

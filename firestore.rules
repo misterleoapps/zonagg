@@ -1,0 +1,58 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logueado() { return request.auth != null; }
+
+    // Perfil de cada jugador
+    match /jugadores/{uid} {
+      allow read: if logueado();
+      allow create, update: if logueado()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['ffId', 'apodo', 'creado', 'actualizado'])
+        && request.resource.data.ffId is string
+        && request.resource.data.ffId.matches('^[0-9]{6,13}$')
+        && request.resource.data.apodo is string
+        && request.resource.data.apodo.size() >= 2
+        && request.resource.data.apodo.size() <= 24;
+      allow delete: if logueado() && request.auth.uid == uid;
+    }
+
+    // Chats entre 2 jugadores: el ID es uidA_uidB (ordenados)
+    match /chats/{chatId} {
+      function esMiembro() { return request.auth.uid in resource.data.miembros; }
+      function camposOk() {
+        return request.resource.data.keys().hasOnly(['miembros', 'nombres', 'ffIds', 'ultimo', 'ultimoDe', 'actualizado']);
+      }
+
+      allow read: if logueado() && esMiembro();
+      allow create: if logueado()
+        && camposOk()
+        && request.resource.data.miembros is list
+        && request.resource.data.miembros.size() == 2
+        && request.auth.uid in request.resource.data.miembros
+        && request.resource.data.miembros[0] < request.resource.data.miembros[1]
+        && chatId == request.resource.data.miembros[0] + '_' + request.resource.data.miembros[1];
+      allow update: if logueado()
+        && esMiembro()
+        && camposOk()
+        && request.resource.data.miembros == resource.data.miembros;
+
+      // Mensajes del chat
+      match /mensajes/{msgId} {
+        function miembroDelChat() {
+          return request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.miembros;
+        }
+        allow read: if logueado() && miembroDelChat();
+        allow create: if logueado()
+          && miembroDelChat()
+          && request.resource.data.keys().hasOnly(['de', 'texto', 'fecha'])
+          && request.resource.data.de == request.auth.uid
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() >= 1
+          && request.resource.data.texto.size() <= 1000
+          && request.resource.data.fecha == request.time;
+      }
+    }
+  }
+}
