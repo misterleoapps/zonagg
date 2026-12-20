@@ -67,6 +67,7 @@
     <div class="grow"></div>
     <button class="btn" data-go="s-phone">ENTRAR CON CELULAR</button>
     <button class="ghost" data-go="s-email">Entrar con correo</button>
+    <p class="fine">Al continuar aceptas la <a href="privacidad.html">Política de privacidad</a>.</p>
   </section>
 
   <!-- Celular -->
@@ -188,6 +189,28 @@
         <div id="c-nombre" style="font-family:Orbitron,sans-serif;font-weight:800;font-size:17px;color:#E8FFE3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
         <div id="c-ffid" style="font-size:14px;color:#7FA87A"></div>
       </div>
+      <button class="back" id="b-opciones" aria-label="Opciones del chat" aria-expanded="false" style="margin-left:auto;flex-shrink:0"><svg width="22" height="22" viewBox="0 0 24 24" fill="#39FF14" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
+    </div>
+    <div id="menu-chat" class="card" style="display:none;gap:10px">
+      <button class="ghost" id="b-reportar" type="button">Reportar jugador</button>
+      <button class="ghost" id="b-bloquear" type="button" style="color:#FF6B6B">Bloquear jugador</button>
+    </div>
+    <div id="panel-reporte" class="card" style="display:none;gap:10px">
+      <label for="motivo" style="margin:0">¿POR QUÉ LO REPORTAS?</label>
+      <select id="motivo">
+        <option value="spam">Spam o publicidad</option>
+        <option value="acoso">Acoso, insultos o amenazas</option>
+        <option value="inapropiado">Contenido sexual o inapropiado</option>
+        <option value="estafa">Estafa o venta de cuentas</option>
+        <option value="otro">Otro</option>
+      </select>
+      <input id="detalle" type="text" maxlength="300" placeholder="Cuéntanos qué pasó (opcional)">
+      <button class="btn" id="b-enviar-reporte" type="button">ENVIAR REPORTE</button>
+      <button class="link" id="b-cancelar-reporte" type="button">Cancelar</button>
+    </div>
+    <div id="aviso-bloqueo" class="card" style="display:none;text-align:center;gap:10px">
+      <div id="aviso-texto"></div>
+      <button class="ghost" id="b-desbloquear" type="button" style="display:none">Desbloquear</button>
     </div>
     <div id="mensajes" style="flex-grow:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 0;min-height:0"></div>
     <p class="msg" id="m-conv" style="min-height:0"></p>
@@ -213,6 +236,9 @@
     <button class="ghost" id="b-edit">Editar perfil</button>
     <div class="grow"></div>
     <button class="ghost" id="b-logout">Cerrar sesión</button>
+    <button class="link" id="b-borrar" style="color:#FF6B6B">Borrar mi cuenta</button>
+    <p class="msg" id="m-perfil"></p>
+    <p class="fine"><a href="privacidad.html">Política de privacidad</a></p>
   </section>
 
   <div id="recaptcha"></div>
@@ -221,13 +247,13 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
   import {
-    getAuth, onAuthStateChanged, signOut,
+    getAuth, onAuthStateChanged, signOut, deleteUser,
     RecaptchaVerifier, signInWithPhoneNumber,
     signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import {
     getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, serverTimestamp,
-    collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot, increment
+    collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot, increment, deleteDoc, arrayUnion, arrayRemove
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -410,12 +436,22 @@
   // chats/{uidA_uidB}: miembros [uidA, uidB] (ordenados), nombres {uid: apodo}, ffIds {uid: ffId},
   //                    ultimo, ultimoDe, actualizado
   // chats/{id}/mensajes/{auto}: de, texto, fecha
-  let stopLista = null, stopMensajes = null, chatActual = null;
+  let stopLista = null, stopMensajes = null, stopChatDoc = null, chatActual = null;
 
+  function cerrarChat() {
+    if (stopMensajes) { stopMensajes(); stopMensajes = null; }
+    if (stopChatDoc) { stopChatDoc(); stopChatDoc = null; }
+    chatActual = null;
+    ocultarMenus();
+  }
   function detenerChats() {
     if (stopLista) { stopLista(); stopLista = null; }
-    if (stopMensajes) { stopMensajes(); stopMensajes = null; }
-    chatActual = null;
+    cerrarChat();
+  }
+  function ocultarMenus() {
+    $("menu-chat").style.display = "none";
+    $("panel-reporte").style.display = "none";
+    $("b-opciones").setAttribute("aria-expanded", "false");
   }
 
   const horaDe = (ts) => {
@@ -465,7 +501,8 @@
         const otro = c.miembros.find(m => m !== user.uid);
         const nombre = (c.nombres && c.nombres[otro]) || "Jugador";
         const ffId = (c.ffIds && c.ffIds[otro]) || "";
-        const previo = c.ultimo
+        const bloqueado = (c.bloqueadoPor || []).includes(user.uid);
+        const previo = bloqueado ? "Bloqueado" : c.ultimo
           ? (c.ultimoDe === user.uid ? "Tú: " : "") + c.ultimo + (c.actualizado ? " · " + horaDe(c.actualizado) : "")
           : "Chat nuevo";
         let nuevos = (c.noLeidos && c.noLeidos[user.uid]) || 0;
@@ -536,8 +573,14 @@
       $("m-conv").textContent = "No se pudo abrir el chat: " + (e.code || e.message);
       return;
     }
-    if (stopMensajes) stopMensajes();
-    chatActual = { id: chatId, ref, otro: otro.uid };
+    cerrarChat();
+    chatActual = { id: chatId, ref, otro: otro.uid, apodo: otro.apodo, bloqueadoPor: [] };
+    pintarBloqueo();
+    stopChatDoc = onSnapshot(ref, (d) => {
+      if (!chatActual || chatActual.id !== chatId) return;
+      chatActual.bloqueadoPor = (d.data() && d.data().bloqueadoPor) || [];
+      pintarBloqueo();
+    }, () => {});
     updateDoc(ref, { ["noLeidos." + user.uid]: 0 }).catch(() => {});
     const q = query(collection(ref, "mensajes"), orderBy("fecha"), limitToLast(100));
     stopMensajes = onSnapshot(q, (snap) => {
@@ -561,9 +604,110 @@
   }
 
   $("b-volver-chats").addEventListener("click", () => {
-    if (stopMensajes) { stopMensajes(); stopMensajes = null; }
-    chatActual = null;
+    cerrarChat();
     show("s-chats");
+  });
+
+  // ---- Bloquear / reportar ----
+  function pintarBloqueo() {
+    const user = auth.currentUser;
+    if (!chatActual || !user) return;
+    const lista = chatActual.bloqueadoPor || [];
+    const yoBloquee = lista.includes(user.uid);
+    const meBloquearon = lista.some(u => u !== user.uid);
+    const aviso = $("aviso-bloqueo");
+    if (yoBloquee) {
+      $("aviso-texto").textContent = "Bloqueaste a " + chatActual.apodo + ". No puede mandarte mensajes.";
+      $("b-desbloquear").style.display = "block";
+    } else if (meBloquearon) {
+      $("aviso-texto").textContent = "No puedes mandar mensajes a este jugador.";
+      $("b-desbloquear").style.display = "none";
+    }
+    aviso.style.display = (yoBloquee || meBloquearon) ? "flex" : "none";
+    $("f-enviar").style.display = (yoBloquee || meBloquearon) ? "none" : "flex";
+    $("b-bloquear").textContent = yoBloquee ? "Desbloquear jugador" : "Bloquear jugador";
+  }
+
+  $("b-opciones").addEventListener("click", () => {
+    const abierto = $("menu-chat").style.display !== "none";
+    ocultarMenus();
+    if (!abierto) {
+      $("menu-chat").style.display = "flex";
+      $("b-opciones").setAttribute("aria-expanded", "true");
+    }
+  });
+
+  async function cambiarBloqueo(bloquear) {
+    const user = auth.currentUser;
+    if (!chatActual || !user) return;
+    ocultarMenus();
+    try {
+      await updateDoc(chatActual.ref, { bloqueadoPor: bloquear ? arrayUnion(user.uid) : arrayRemove(user.uid) });
+      $("m-conv").classList.add("ok");
+      $("m-conv").textContent = bloquear ? "Jugador bloqueado." : "Jugador desbloqueado.";
+    } catch (e) {
+      $("m-conv").classList.remove("ok");
+      $("m-conv").textContent = "No se pudo: " + (e.code || e.message);
+    }
+  }
+  $("b-bloquear").addEventListener("click", () => {
+    const user = auth.currentUser;
+    const yoBloquee = chatActual && (chatActual.bloqueadoPor || []).includes(user.uid);
+    if (!yoBloquee && !confirm("¿Bloquear a " + chatActual.apodo + "? Ya no podrán mandarse mensajes.")) return;
+    cambiarBloqueo(!yoBloquee);
+  });
+  $("b-desbloquear").addEventListener("click", () => cambiarBloqueo(false));
+
+  $("b-reportar").addEventListener("click", () => {
+    $("menu-chat").style.display = "none";
+    $("detalle").value = "";
+    $("panel-reporte").style.display = "flex";
+  });
+  $("b-cancelar-reporte").addEventListener("click", ocultarMenus);
+  $("b-enviar-reporte").addEventListener("click", async () => {
+    const user = auth.currentUser;
+    if (!chatActual || !user) return;
+    const m = $("m-conv");
+    try {
+      await addDoc(collection(db, "reportes"), {
+        de: user.uid,
+        contra: chatActual.otro,
+        chatId: chatActual.id,
+        motivo: $("motivo").value,
+        detalle: $("detalle").value.trim().slice(0, 300),
+        fecha: serverTimestamp()
+      });
+      ocultarMenus();
+      m.classList.add("ok");
+      m.textContent = "Gracias. Revisaremos el reporte. Si quieres, también puedes bloquearlo.";
+    } catch (e) {
+      m.classList.remove("ok");
+      m.textContent = "No se pudo enviar el reporte: " + (e.code || e.message);
+    }
+  });
+
+  // ---- Borrar cuenta ----
+  $("b-borrar").addEventListener("click", async () => {
+    const user = auth.currentUser;
+    const m = $("m-perfil");
+    if (!user) return;
+    if (!confirm("¿Seguro que quieres borrar tu cuenta de Zona GG? Se borrará tu perfil y no se puede deshacer.")) return;
+    m.classList.remove("ok");
+    try {
+      await deleteDoc(doc(db, "jugadores", user.uid));
+      await deleteUser(user);
+      perfil = null;
+      show("s-welcome");
+      alert("Tu cuenta fue borrada.");
+    } catch (e) {
+      // Si no se pudo borrar la cuenta, devolvemos el perfil para no dejarla a medias
+      if (perfil && auth.currentUser) {
+        setDoc(doc(db, "jugadores", auth.currentUser.uid), { ffId: perfil.ffId, apodo: perfil.apodo, actualizado: serverTimestamp() }, { merge: true }).catch(() => {});
+      }
+      m.textContent = e.code === "auth/requires-recent-login"
+        ? "Por seguridad, cierra sesión, vuelve a entrar y toca Borrar mi cuenta otra vez."
+        : "No se pudo borrar: " + (e.code || e.message);
+    }
   });
 
   $("f-enviar").addEventListener("submit", async (e) => {
