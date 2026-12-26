@@ -725,7 +725,7 @@
     const el = $("c-estado"), p = presenciaOtro;
     const visto = p && !p.oculto && p.visto ? p.visto.toMillis() : 0;
     const on = !!visto && p.enLinea && Date.now() - visto < VENCE;
-    const texto = !visto ? "" : on ? "● En línea" : "Desconectado · últ. vez " + horaDe(p.visto);
+    const texto = !visto ? "" : on ? "● En línea" : "Desconectado · " + horaDe(p.visto);
     if (el.textContent !== texto) el.textContent = texto;
     el.classList.toggle("on", on);
   }
