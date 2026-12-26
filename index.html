@@ -82,6 +82,8 @@
   .miembro{display:flex;align-items:center;gap:10px;min-height:52px}
   .miembro .avatar{width:38px;height:38px;font-size:15px}
   .miembro .n{flex-grow:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+  .acciones{display:none;gap:8px;flex-wrap:wrap;padding:0 0 10px 48px}
+  .acciones.on{display:flex}
   .mini{width:auto;height:44px;padding:0 10px;background:none;border:1px solid #1F3A1F;border-radius:10px;color:#E8FFE3;font-family:Rajdhani,sans-serif;font-size:15px;font-weight:700;letter-spacing:0;flex-shrink:0}
   .mini.rojo{color:#FF6B6B}
   #b-version{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));width:calc(100% - 40px);max-width:400px;z-index:20;font-family:Rajdhani,sans-serif;font-size:17px;letter-spacing:0;background:#E8FFE3;color:#041004;display:none}
@@ -1215,8 +1217,9 @@
   });
 
   // ---- Grupos ----
-  // grupos/{id}: nombre, creador, miembros [uid], creado, ultimo, ultimoDe, actualizado, noLeidos {uid}, leido {uid}
-  // Solo el creador agrega gente, de uno en uno y con chat previo sin bloqueos (lo exigen las reglas).
+  // grupos/{id}: nombre, creador, miembros [uid], admins [uid], creado, ultimo, ultimoDe, actualizado, noLeidos {uid}, leido {uid}
+  // El creador nombra admins. Creador y admins agregan y sacan gente (un admin no puede sacar al creador ni a otro admin).
+  // Se agrega de uno en uno y con chat previo sin bloqueos (lo exigen las reglas).
   const MAX_GRUPO = 30;
   let grupoEditado = null; // null = creando uno nuevo
 
@@ -1300,7 +1303,7 @@
     if (!user || !perfil) return;
     cerrarChat();
     const ref = doc(db, "grupos", id);
-    chatActual = { id, ref, grupo: true, nombre, miembros: [user.uid], creador: "", bloqueadoPor: [] };
+    chatActual = { id, ref, grupo: true, nombre, miembros: [user.uid], admins: [], creador: "", bloqueadoPor: [] };
     const cabecera = () => {
       const g = chatActual;
       $("c-nombre").textContent = g.nombre;
@@ -1323,7 +1326,7 @@
       if (!d.exists()) { fuera("Ese grupo ya no existe."); return; }
       const g = d.data();
       if (!g.miembros.includes(user.uid)) { fuera("Ya no estás en ese grupo."); return; }
-      Object.assign(chatActual, { nombre: g.nombre, miembros: g.miembros, creador: g.creador, leido: g.leido || {}, cargado: true });
+      Object.assign(chatActual, { nombre: g.nombre, miembros: g.miembros, admins: g.admins || [], creador: g.creador, leido: g.leido || {}, cargado: true });
       cabecera();
       if ($("menu-grupo").style.display !== "none") pintarMenuGrupo();
       marcarLeido();
@@ -1334,7 +1337,7 @@
       box.textContent = "";
       burbujas = [];
       const aviso = document.createElement("div");
-      aviso.className = "privado"; aviso.textContent = "Grupo privado. Solo entra quien agregue el creador, y quien entra ve los mensajes anteriores.";
+      aviso.className = "privado"; aviso.textContent = "Grupo privado. Solo entra quien agregue el creador o un admin, y quien entra ve los mensajes anteriores.";
       box.append(aviso);
       let anterior = "";
       snap.docs.forEach(d => {
@@ -1367,7 +1370,8 @@
 
   function pintarMenuGrupo() {
     const user = auth.currentUser, g = chatActual;
-    const soyCreador = g.creador === user.uid;
+    const soyCreador = g.creador === user.uid, soyAdmin = g.admins.includes(user.uid);
+    const abierta = document.querySelector("#g-miembros .acciones.on")?.dataset.uid; // no cerrar opciones al actualizarse
     const caja = $("g-miembros");
     caja.textContent = "";
     g.miembros.forEach(uid => {
@@ -1378,26 +1382,36 @@
       f.append(av, n);
       conPerfil(uid, x => {
         apodo = x.apodo;
-        n.textContent = (uid === user.uid ? "Tú" : x.apodo) + (uid === g.creador ? " · Creador" : "");
+        n.textContent = (uid === user.uid ? "Tú" : x.apodo) + (uid === g.creador ? " · Creador" : g.admins.includes(uid) ? " · Admin" : "");
         ponerAvatar(av, x);
       });
-      if (uid !== user.uid) {
-        const rep = document.createElement("button"); rep.type = "button"; rep.className = "mini"; rep.textContent = "Reportar";
-        rep.addEventListener("click", () => abrirReporte(uid, apodo));
-        f.append(rep);
-        if (soyCreador) {
-          const sac = document.createElement("button"); sac.type = "button"; sac.className = "mini rojo"; sac.textContent = "Sacar";
-          sac.addEventListener("click", async () => {
-            if (!confirm("¿Sacar a " + apodo + " del grupo?")) return;
-            try { await updateDoc(g.ref, { miembros: arrayRemove(uid) }); }
-            catch (e) { $("m-conv").textContent = "No se pudo sacar: " + (e.code || e.message); }
-          });
-          f.append(sac);
-        }
-      }
       caja.append(f);
+      if (uid === user.uid) return;
+      const acc = document.createElement("div"); acc.className = "acciones"; acc.dataset.uid = uid;
+      const boton = (texto, alTocar, rojo) => {
+        const b = document.createElement("button"); b.type = "button"; b.className = "mini" + (rojo ? " rojo" : ""); b.textContent = texto;
+        b.addEventListener("click", alTocar);
+        return b;
+      };
+      const cambiar = async (datos, fallo) => {
+        try { await updateDoc(g.ref, datos); }
+        catch (e) { $("m-conv").classList.remove("ok"); $("m-conv").textContent = fallo + (e.code || e.message); }
+      };
+      const esAdmin = g.admins.includes(uid);
+      if (soyCreador) acc.append(boton(esAdmin ? "Quitar admin" : "Hacer admin", () => {
+        if (!esAdmin && !confirm("¿Hacer admin a " + apodo + "? Podrá agregar y sacar gente del grupo.")) return;
+        cambiar({ admins: esAdmin ? arrayRemove(uid) : arrayUnion(uid) }, "No se pudo cambiar: ");
+      }));
+      if (soyCreador || (soyAdmin && !esAdmin && uid !== g.creador)) acc.append(boton("Sacar", () => {
+        if (confirm("¿Sacar a " + apodo + " del grupo?")) cambiar({ miembros: arrayRemove(uid), admins: arrayRemove(uid) }, "No se pudo sacar: ");
+      }, true));
+      acc.append(boton("Reportar", () => abrirReporte(uid, apodo)));
+      const mas = boton("Opciones", () => mas.setAttribute("aria-expanded", String(acc.classList.toggle("on"))));
+      acc.classList.toggle("on", abierta === uid);
+      mas.setAttribute("aria-expanded", String(abierta === uid));
+      f.append(mas); caja.append(acc);
     });
-    $("b-g-agregar").style.display = soyCreador && g.miembros.length < MAX_GRUPO ? "block" : "none";
+    $("b-g-agregar").style.display = (soyCreador || soyAdmin) && g.miembros.length < MAX_GRUPO ? "block" : "none";
     $("b-g-nombre").style.display = soyCreador ? "block" : "none";
   }
   $("b-g-agregar").addEventListener("click", () => {
@@ -1412,20 +1426,22 @@
     try { await updateDoc(g.ref, { nombre: nuevo }); ocultarMenus(); }
     catch (e) { $("m-conv").textContent = "No se pudo cambiar: " + (e.code || e.message); }
   });
-  // Si se va el creador, el grupo pasa a la persona más antigua; si estaba solo, se borra
+  // Si se va el creador, el grupo pasa a un admin o, si no hay, a la persona más antigua; si estaba solo, se borra
   function salirDeGrupo(uid, g) {
     const ref = doc(db, "grupos", g.id), resto = g.miembros.filter(u => u !== uid);
     if (!resto.length) return deleteDoc(ref);
-    return updateDoc(ref, g.creador === uid ? { miembros: arrayRemove(uid), creador: resto[0] } : { miembros: arrayRemove(uid) });
+    const datos = { miembros: arrayRemove(uid), admins: arrayRemove(uid) };
+    if (g.creador === uid) datos.creador = resto.find(u => (g.admins || []).includes(u)) || resto[0];
+    return updateDoc(ref, datos);
   }
   $("b-g-salir").addEventListener("click", async () => {
     const user = auth.currentUser, g = chatActual;
     const solo = g.miembros.length === 1;
     if (!confirm(solo ? "Eres la única persona. Si sales, el grupo se borra. ¿Salir?"
       : g.creador === user.uid ? "¿Salir del grupo? Otra persona del grupo quedará como creador."
-      : "¿Salir del grupo? Para volver, el creador tendrá que agregarte.")) return;
+      : "¿Salir del grupo? Para volver, el creador o un admin tendrá que agregarte.")) return;
     try {
-      const datos = { id: g.id, miembros: g.miembros, creador: g.creador };
+      const datos = { id: g.id, miembros: g.miembros, admins: g.admins, creador: g.creador };
       cerrarChat(); show("s-chats");
       await salirDeGrupo(user.uid, datos);
     } catch (e) { $("m-buscar").textContent = "No se pudo salir del grupo: " + (e.code || e.message); }

@@ -170,6 +170,10 @@ service cloud.firestore {
       function nuevo() { return request.resource.data; }
       function soyMiembro() { return request.auth.uid in resource.data.miembros; }
       function soyCreador() { return request.auth.uid == resource.data.creador; }
+      function admins(d) { return d.get('admins', []).toSet(); }
+      function soyAdmin() { return request.auth.uid in resource.data.get('admins', []); }
+      // Al irse alguien solo se quita de admins a quien ya no es miembro
+      function adminsAlDia() { return admins(nuevo()) == admins(antes()).intersection(nuevo().miembros.toSet()); }
       function cambia(campos) { return nuevo().diff(antes()).affectedKeys().hasOnly(campos); }
       function nombreOk() { return nuevo().nombre is string && nuevo().nombre.size() >= 2 && nuevo().nombre.size() <= 30; }
       function chatId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
@@ -185,9 +189,9 @@ service cloud.firestore {
           && (!nuevo().diff(antes()).affectedKeys().hasAny(['ultimo', 'ultimoDe', 'actualizado'])
             || (nuevo().ultimoDe == request.auth.uid && nuevo().ultimo is string && nuevo().ultimo.size() <= 80 && nuevo().actualizado == request.time));
       }
-      // El creador agrega de uno en uno, solo gente con la que tiene chat
+      // El creador o un admin agrega de uno en uno, solo gente con la que tiene chat
       function agregaOk() {
-        return soyCreador() && cambia(['miembros', 'noLeidos'])
+        return (soyCreador() || soyAdmin()) && cambia(['miembros', 'noLeidos'])
           && nuevo().miembros.size() == antes().miembros.size() + 1
           && nuevo().miembros.size() <= 30
           && nuevo().miembros[0:antes().miembros.size()] == antes().miembros
@@ -197,10 +201,21 @@ service cloud.firestore {
       function quitaUno() {
         return nuevo().miembros.size() == antes().miembros.size() - 1 && antes().miembros.hasAll(nuevo().miembros);
       }
-      function sacaOk() { return soyCreador() && cambia(['miembros']) && quitaUno() && request.auth.uid in nuevo().miembros; }
+      // Un admin no puede sacar al creador ni a otro admin
+      function sacaOk() {
+        return cambia(['miembros', 'admins']) && quitaUno() && adminsAlDia()
+          && request.auth.uid in nuevo().miembros
+          && antes().creador in nuevo().miembros
+          && (soyCreador() || (soyAdmin() && admins(nuevo()) == admins(antes())));
+      }
+      function nombraAdmin() {
+        return soyCreador() && cambia(['admins'])
+          && nuevo().admins is list && nuevo().admins.size() <= 30
+          && nuevo().miembros.hasAll(nuevo().admins);
+      }
       function saleOk() {
-        return quitaUno() && !(request.auth.uid in nuevo().miembros)
-          && (soyCreador() ? cambia(['miembros', 'creador']) && nuevo().creador in nuevo().miembros : cambia(['miembros']));
+        return quitaUno() && adminsAlDia() && !(request.auth.uid in nuevo().miembros)
+          && (soyCreador() ? cambia(['miembros', 'admins', 'creador']) && nuevo().creador in nuevo().miembros : cambia(['miembros', 'admins']));
       }
       allow read: if logueado() && soyMiembro();
       allow create: if logueado()
@@ -211,7 +226,7 @@ service cloud.firestore {
         && nuevo().creado == request.time
         && nuevo().actualizado == request.time;
       allow update: if logueado() && soyMiembro()
-        && (actividadOk() || agregaOk() || sacaOk() || saleOk() || (soyCreador() && cambia(['nombre']) && nombreOk()));
+        && (actividadOk() || agregaOk() || sacaOk() || nombraAdmin() || saleOk() || (soyCreador() && cambia(['nombre']) && nombreOk()));
       allow delete: if logueado() && soyCreador() && resource.data.miembros.size() == 1;
 
       match /mensajes/{msgId} {
