@@ -164,6 +164,69 @@ service cloud.firestore {
       }
     }
 
+    // Grupos privados de hasta 30 personas
+    match /grupos/{grupoId} {
+      function antes() { return resource.data; }
+      function nuevo() { return request.resource.data; }
+      function soyMiembro() { return request.auth.uid in resource.data.miembros; }
+      function soyCreador() { return request.auth.uid == resource.data.creador; }
+      function cambia(campos) { return nuevo().diff(antes()).affectedKeys().hasOnly(campos); }
+      function nombreOk() { return nuevo().nombre is string && nuevo().nombre.size() >= 2 && nuevo().nombre.size() <= 30; }
+      function chatId(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
+      function puedoAgregar(uid) {
+        return exists(/databases/$(database)/documents/chats/$(chatId(request.auth.uid, uid)))
+          && get(/databases/$(database)/documents/chats/$(chatId(request.auth.uid, uid))).data.get('bloqueadoPor', []).size() == 0;
+      }
+      // Mensajes y leídos
+      function actividadOk() {
+        return cambia(['ultimo', 'ultimoDe', 'actualizado', 'noLeidos', 'leido'])
+          && nuevo().get('leido', {}).diff(antes().get('leido', {})).affectedKeys().hasOnly([request.auth.uid])
+          && nuevo().get('noLeidos', {}).keys().size() <= 200
+          && (!nuevo().diff(antes()).affectedKeys().hasAny(['ultimo', 'ultimoDe', 'actualizado'])
+            || (nuevo().ultimoDe == request.auth.uid && nuevo().ultimo is string && nuevo().ultimo.size() <= 80 && nuevo().actualizado == request.time));
+      }
+      // El creador agrega de uno en uno, solo gente con la que tiene chat
+      function agregaOk() {
+        return soyCreador() && cambia(['miembros', 'noLeidos'])
+          && nuevo().miembros.size() == antes().miembros.size() + 1
+          && nuevo().miembros.size() <= 30
+          && nuevo().miembros[0:antes().miembros.size()] == antes().miembros
+          && !(nuevo().miembros[antes().miembros.size()] in antes().miembros)
+          && puedoAgregar(nuevo().miembros[antes().miembros.size()]);
+      }
+      function quitaUno() {
+        return nuevo().miembros.size() == antes().miembros.size() - 1 && antes().miembros.hasAll(nuevo().miembros);
+      }
+      function sacaOk() { return soyCreador() && cambia(['miembros']) && quitaUno() && request.auth.uid in nuevo().miembros; }
+      function saleOk() {
+        return quitaUno() && !(request.auth.uid in nuevo().miembros)
+          && (soyCreador() ? cambia(['miembros', 'creador']) && nuevo().creador in nuevo().miembros : cambia(['miembros']));
+      }
+      allow read: if logueado() && soyMiembro();
+      allow create: if logueado()
+        && nuevo().keys().hasOnly(['nombre', 'creador', 'miembros', 'creado', 'actualizado'])
+        && nombreOk()
+        && nuevo().creador == request.auth.uid
+        && nuevo().miembros == [request.auth.uid]
+        && nuevo().creado == request.time
+        && nuevo().actualizado == request.time;
+      allow update: if logueado() && soyMiembro()
+        && (actividadOk() || agregaOk() || sacaOk() || saleOk() || (soyCreador() && cambia(['nombre']) && nombreOk()));
+      allow delete: if logueado() && soyCreador() && resource.data.miembros.size() == 1;
+
+      match /mensajes/{msgId} {
+        function enGrupo() { return request.auth.uid in get(/databases/$(database)/documents/grupos/$(grupoId)).data.miembros; }
+        allow read: if logueado() && enGrupo();
+        allow create: if logueado() && enGrupo()
+          && request.resource.data.keys().hasOnly(['de', 'texto', 'fecha'])
+          && request.resource.data.de == request.auth.uid
+          && request.resource.data.texto is string
+          && request.resource.data.texto.size() >= 1
+          && request.resource.data.texto.size() <= 1000
+          && request.resource.data.fecha == request.time;
+      }
+    }
+
     match /reportes/{id} {
       allow create: if logueado()
         && request.resource.data.keys().hasOnly(['de', 'contra', 'chatId', 'motivo', 'detalle', 'fecha'])

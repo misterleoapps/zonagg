@@ -74,6 +74,17 @@
   .avs button.ex[aria-pressed=true]{border-color:#FFD23F;box-shadow:0 0 16px rgba(255,210,63,.6)}
   .candado{position:absolute;right:-5px;bottom:-5px;width:26px;height:26px;border-radius:50%;background:#FFD23F;display:flex;align-items:center;justify-content:center}
   .candado svg{width:14px!important;height:14px!important}
+  .avatar.grupo{border-radius:14px}
+  .de{display:block;font-size:14px;font-weight:700;color:#39FF14;margin-bottom:2px;overflow-wrap:anywhere}
+  .fila{display:flex;align-items:flex-end;gap:8px;align-self:flex-start;max-width:88%}
+  .fila .avatar{width:32px;height:32px;font-size:13px}
+  .fila .burbuja{max-width:none;min-width:0;overflow-wrap:anywhere}
+  .miembro{display:flex;align-items:center;gap:10px;min-height:52px}
+  .miembro .avatar{width:38px;height:38px;font-size:15px}
+  .miembro .n{flex-grow:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+  .mini{width:auto;height:44px;padding:0 10px;background:none;border:1px solid #1F3A1F;border-radius:10px;color:#E8FFE3;font-family:Rajdhani,sans-serif;font-size:15px;font-weight:700;letter-spacing:0;flex-shrink:0}
+  .mini.rojo{color:#FF6B6B}
+  #b-version{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));width:calc(100% - 40px);max-width:400px;z-index:20;font-family:Rajdhani,sans-serif;font-size:17px;letter-spacing:0;background:#E8FFE3;color:#041004;display:none}
   .privado{align-self:center;max-width:90%;margin:4px 0 8px;padding:6px 14px;border-radius:12px;background:#0A120A;border:1px solid #1F3A1F;color:#B8E6B0;font-size:14px;text-align:center;overflow-wrap:anywhere}
   .estado{font-size:14px;color:#7FA87A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .estado.on{color:#39FF14;font-weight:700}
@@ -224,9 +235,27 @@
       <button class="ghost" id="b-invitar" type="button" style="border-color:#39FF14;color:#39FF14">Invitar por WhatsApp</button>
       <button class="ghost" id="b-copiar" type="button" style="width:130px;flex-shrink:0">Copiar enlace</button>
     </div>
+    <button class="ghost" id="b-nuevo-grupo" type="button">Crear grupo</button>
     <button class="link" id="b-crear-usuario" type="button" style="display:none;height:auto;padding:4px 0">Crea tu @usuario para que te encuentren</button>
     <div id="lista-chats" style="display:flex;flex-direction:column;gap:10px"></div>
     <p class="sub" id="sin-chats" style="font-size:16px;color:#7FA87A;text-align:center;display:none">Todavía no tienes chats. Invita a un amigo o búscalo por su @usuario.</p>
+  </section>
+
+  <!-- Crear grupo / agregar gente -->
+  <section class="screen" id="s-grupo">
+    <button class="back" id="b-volver-grupo" aria-label="Volver"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#39FF14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1 id="g-titulo">CREAR GRUPO</h1>
+    <div id="caja-g-nombre">
+      <label for="g-nombre">NOMBRE DEL GRUPO</label>
+      <input id="g-nombre" type="text" maxlength="30" autocomplete="off" placeholder="Ej. La escuadra">
+    </div>
+    <div>
+      <p style="margin:0 0 4px;font-size:15px;font-weight:700;color:#B8E6B0;letter-spacing:1px">ELIGE A TU GENTE <span id="g-cuenta" style="color:#39FF14"></span></p>
+      <p class="fine" style="text-align:left">Salen las personas con las que ya tienes un chat.</p>
+      <div id="g-gente"></div>
+    </div>
+    <button class="btn" id="b-guardar-grupo" type="button">CREAR GRUPO</button>
+    <p class="msg" id="m-grupo" role="status"></p>
   </section>
 
   <!-- Conversación -->
@@ -246,8 +275,14 @@
       <button class="ghost" id="b-reportar" type="button">Reportar jugador</button>
       <button class="ghost" id="b-bloquear" type="button" style="color:#FF6B6B">Bloquear jugador</button>
     </div>
+    <div id="menu-grupo" class="card" style="display:none;gap:8px;max-height:65vh;overflow-y:auto;flex-shrink:0">
+      <div id="g-miembros"></div>
+      <button class="ghost" id="b-g-agregar" type="button">Agregar gente</button>
+      <button class="ghost" id="b-g-nombre" type="button">Cambiar nombre</button>
+      <button class="ghost" id="b-g-salir" type="button" style="color:#FF6B6B">Salir del grupo</button>
+    </div>
     <div id="panel-reporte" class="card" style="display:none;gap:10px">
-      <label for="motivo" style="margin:0">¿POR QUÉ LO REPORTAS?</label>
+      <label for="motivo" id="t-reporte" style="margin:0"></label>
       <select id="motivo">
         <option value="spam">Spam o publicidad</option>
         <option value="acoso">Acoso, insultos o amenazas</option>
@@ -316,6 +351,7 @@
     <p class="fine"><a href="privacidad.html">Política de privacidad</a></p>
   </section>
 
+  <button id="b-version" type="button">Hay una versión nueva. Toca para actualizar</button>
   <div id="recaptcha"></div>
 </div>
 
@@ -765,7 +801,7 @@
       misExclusivos = []; perfiles.clear();
       detenerChats();
       detenerPresencia();
-      const enSesion = ["s-home", "s-avatar", "s-ffid", "s-loading", "s-chats", "s-conv"].some(id => $(id).classList.contains("on"));
+      const enSesion = ["s-home", "s-grupo", "s-avatar", "s-ffid", "s-loading", "s-chats", "s-conv"].some(id => $(id).classList.contains("on"));
       if (enSesion) show("s-welcome");
     }
   });
@@ -839,6 +875,7 @@
   //                    ultimo, ultimoDe, actualizado, recibido {uid: fecha}, leido {uid: fecha}
   // chats/{id}/mensajes/{auto}: de, texto, fecha
   let burbujas = []; // [{ el, fecha, mio, pendiente }] del chat abierto
+  let chatsDocs = [], gruposDocs = [], stopGrupos = null, reporteA = null;
   let stopLista = null, stopMensajes = null, stopChatDoc = null, chatActual = null;
 
   function cerrarChat() {
@@ -851,10 +888,13 @@
   }
   function detenerChats() {
     if (stopLista) { stopLista(); stopLista = null; }
+    if (stopGrupos) { stopGrupos(); stopGrupos = null; }
+    chatsDocs = []; gruposDocs = [];
     cerrarChat();
   }
   function ocultarMenus() {
     $("menu-chat").style.display = "none";
+    $("menu-grupo").style.display = "none";
     $("panel-reporte").style.display = "none";
     $("b-opciones").setAttribute("aria-expanded", "false");
   }
@@ -936,16 +976,24 @@
 
   // Perfiles de la gente con la que chateo, para pintar su avatar (se leen una vez por sesión)
   const perfiles = new Map();
-  function avatarEnLista(item, uid) {
+  function pedirPerfil(uid) {
     if (!perfiles.has(uid)) perfiles.set(uid, getDoc(doc(db, "jugadores", uid)).then(d => {
       const p = d.exists() ? d.data() : null;
       perfiles.set(uid, p);
       return p;
     }).catch(() => { perfiles.delete(uid); return null; }));
-    const poner = (x) => { ponerAvatar(item.querySelector(".avatar"), x); item.querySelector(".n").textContent = x.apodo; };
-    const p = perfiles.get(uid);
-    if (p instanceof Promise) p.then(x => { if (x) poner(x); });
-    else if (p) poner(p);
+    return perfiles.get(uid);
+  }
+  // Llama a poner(perfil) ya mismo si lo tenemos, o cuando llegue. Cuenta borrada = apodo genérico.
+  function conPerfil(uid, poner) {
+    const p = pedirPerfil(uid);
+    if (p instanceof Promise) p.then(x => poner(x || { apodo: "Jugador" }, !!x)); else poner(p || { apodo: "Jugador" }, !!p);
+  }
+  function avatarEnLista(item, uid) {
+    conPerfil(uid, (x, existe) => {
+      if (!existe) return;
+      ponerAvatar(item.querySelector(".avatar"), x); item.querySelector(".n").textContent = x.apodo;
+    });
   }
 
   function iniciarChats(user) {
@@ -957,46 +1005,65 @@
     procesarInvitacion(user);
     const q = query(collection(db, "chats"), where("miembros", "array-contains", user.uid));
     stopLista = onSnapshot(q, (snap) => {
-      const lista = $("lista-chats");
-      lista.textContent = "";
-      const chats = snap.docs.map(d => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.actualizado?.toMillis?.() || 0) - (a.actualizado?.toMillis?.() || 0));
-      $("sin-chats").style.display = chats.length ? "none" : "block";
-      let total = 0;
-      chats.forEach(c => {
-        const otro = c.miembros.find(m => m !== user.uid);
-        const nombre = (c.nombres && c.nombres[otro]) || "Jugador";
-        const ffId = (c.ffIds && c.ffIds[otro]) || "";
-        const bloqueado = (c.bloqueadoPor || []).includes(user.uid);
-        const previo = bloqueado ? "Bloqueado" : c.ultimo
-          ? (c.ultimoDe === user.uid ? "Tú: " : "") + c.ultimo + (c.actualizado ? " · " + horaDe(c.actualizado) : "")
-          : "Chat nuevo";
-        let nuevos = (c.noLeidos && c.noLeidos[user.uid]) || 0;
-        // Aviso que este mensaje ya llegó a mi celular
-        const mia = c.recibido?.[user.uid]?.toMillis?.() || 0;
-        if (!bloqueado && c.ultimoDe === otro && c.actualizado && c.actualizado.toMillis() > mia) {
-          updateDoc(doc(db, "chats", c.id), { ["recibido." + user.uid]: c.actualizado }).catch(() => {});
-        }
-        // Si tengo este chat abierto y a la vista, lo marco como leído
-        if (chatActual && chatActual.id === c.id && nuevos > 0 && aLaVista()) {
-          updateDoc(chatActual.ref, { ["noLeidos." + user.uid]: 0 }).catch(() => {});
-          nuevos = 0;
-        }
-        total += nuevos;
-        const item = itemJugador(nombre, ffId, previo, () => abrirChat({ uid: otro, apodo: nombre, ffId }), nuevos);
-        avatarEnLista(item, otro);
-        lista.append(item);
-      });
-      const tn = $("total-nuevos");
-      tn.textContent = total > 99 ? "99+" : String(total);
-      tn.style.display = total > 0 ? "inline-flex" : "none";
-      document.title = total > 0 ? "(" + total + ") Zona GG" : "Zona GG";
+      chatsDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      pintarLista(user);
     }, (e) => {
       $("m-buscar").textContent = e.code === "permission-denied"
         ? "Sin permiso para ver chats. Revisa las reglas de Firestore."
         : "No se pudieron cargar los chats: " + (e.code || e.message);
     });
+    stopGrupos = onSnapshot(query(collection(db, "grupos"), where("miembros", "array-contains", user.uid)), (snap) => {
+      gruposDocs = snap.docs.map(d => ({ id: d.id, grupo: true, ...d.data() }));
+      pintarLista(user);
+    }, () => {});
   }
+  function pintarLista(user) {
+    const lista = $("lista-chats");
+    lista.textContent = "";
+    const todos = [...chatsDocs, ...gruposDocs]
+      .sort((a, b) => (b.actualizado?.toMillis?.() || 0) - (a.actualizado?.toMillis?.() || 0));
+    $("sin-chats").style.display = todos.length ? "none" : "block";
+    let total = 0;
+    todos.forEach(c => {
+      let nuevos = (c.noLeidos && c.noLeidos[user.uid]) || 0;
+      // Si tengo este chat abierto y a la vista, lo marco como leído
+      if (chatActual && chatActual.id === c.id && nuevos > 0 && aLaVista()) {
+        nuevos = c.noLeidos[user.uid] = 0; // también en la copia local, para no escribir dos veces
+        updateDoc(chatActual.ref, { ["noLeidos." + user.uid]: 0 }).catch(() => {});
+      }
+      total += nuevos;
+      const hora = c.actualizado ? " · " + horaDe(c.actualizado) : "";
+      if (c.grupo) {
+        const item = itemJugador(c.nombre, "", c.ultimo ? (c.ultimoDe === user.uid ? "Tú: " : "") + c.ultimo + hora : "Grupo nuevo", () => abrirGrupo(c.id, c.nombre), nuevos);
+        item.querySelector(".avatar").classList.add("grupo");
+        if (c.ultimo && c.ultimoDe !== user.uid) {
+          if (heBloqueado(c.ultimoDe)) item.querySelector(".u").textContent = "Mensaje oculto" + hora;
+          else conPerfil(c.ultimoDe, x => { item.querySelector(".u").textContent = x.apodo + ": " + c.ultimo + hora; });
+        }
+        lista.append(item);
+        return;
+      }
+      const otro = c.miembros.find(m => m !== user.uid);
+      const nombre = (c.nombres && c.nombres[otro]) || "Jugador";
+      const ffId = (c.ffIds && c.ffIds[otro]) || "";
+      const bloqueado = (c.bloqueadoPor || []).includes(user.uid);
+      const previo = bloqueado ? "Bloqueado" : c.ultimo ? (c.ultimoDe === user.uid ? "Tú: " : "") + c.ultimo + hora : "Chat nuevo";
+      // Aviso que este mensaje ya llegó a mi celular
+      const mia = c.recibido?.[user.uid]?.toMillis?.() || 0;
+      if (!bloqueado && c.ultimoDe === otro && c.actualizado && c.actualizado.toMillis() > mia) {
+        c.recibido = { ...c.recibido, [user.uid]: c.actualizado };
+        updateDoc(doc(db, "chats", c.id), { ["recibido." + user.uid]: c.actualizado }).catch(() => {});
+      }
+      const item = itemJugador(nombre, ffId, previo, () => abrirChat({ uid: otro, apodo: nombre, ffId }), nuevos);
+      avatarEnLista(item, otro);
+      lista.append(item);
+    });
+    const tn = $("total-nuevos");
+    tn.textContent = total > 99 ? "99+" : String(total);
+    tn.style.display = total > 0 ? "inline-flex" : "none";
+    document.title = total > 0 ? "(" + total + ") Zona GG" : "Zona GG";
+  }
+  const heBloqueado = (uid) => chatsDocs.some(c => c.miembros.includes(uid) && (c.bloqueadoPor || []).includes(auth.currentUser?.uid));
 
   $("b-perfil").addEventListener("click", () => auth.currentUser && pintarPerfil(auth.currentUser));
 
@@ -1082,6 +1149,7 @@
       if (j) pintarJuegos($("c-juegos"), j, "No ha agregado juegos.");
     }).catch(() => {});
     $("c-ffid").dataset.uid = otro.uid;
+    $("c-avatar").classList.remove("grupo");
     const conocido = perfiles.get(otro.uid);
     ponerAvatar($("c-avatar"), conocido && !(conocido instanceof Promise) ? conocido : { apodo: otro.apodo });
     $("mensajes").textContent = "";
@@ -1146,12 +1214,252 @@
     show("s-chats");
   });
 
+  // ---- Grupos ----
+  // grupos/{id}: nombre, creador, miembros [uid], creado, ultimo, ultimoDe, actualizado, noLeidos {uid}, leido {uid}
+  // Solo el creador agrega gente, de uno en uno y con chat previo sin bloqueos (lo exigen las reglas).
+  const MAX_GRUPO = 30;
+  let grupoEditado = null; // null = creando uno nuevo
+
+  function abrirSelector(grupo) {
+    const user = auth.currentUser;
+    if (!user) return;
+    grupoEditado = grupo;
+    $("g-titulo").textContent = grupo ? "AGREGAR GENTE" : "CREAR GRUPO";
+    $("caja-g-nombre").style.display = grupo ? "none" : "block";
+    $("g-nombre").value = "";
+    $("b-guardar-grupo").textContent = grupo ? "AGREGAR" : "CREAR GRUPO";
+    const caja = $("g-gente");
+    caja.textContent = "";
+    const ya = grupo ? grupo.miembros : [];
+    chatsDocs.filter(c => !(c.bloqueadoPor || []).length).forEach(c => {
+      const uid = c.miembros.find(m => m !== user.uid);
+      if (ya.includes(uid)) return;
+      const l = document.createElement("label"); l.className = "marca miembro";
+      const ch = document.createElement("input"); ch.type = "checkbox"; ch.value = uid;
+      const av = document.createElement("div"); av.className = "avatar"; av.setAttribute("aria-hidden", "true");
+      const n = document.createElement("span"); n.className = "n"; n.textContent = c.nombres?.[uid] || "Jugador";
+      ch.dataset.apodo = n.textContent;
+      ponerAvatar(av, { apodo: n.textContent });
+      conPerfil(uid, (x, existe) => {
+        if (!existe) { l.remove(); contarElegidos(); return; } // cuenta borrada
+        ponerAvatar(av, x); n.textContent = ch.dataset.apodo = x.apodo;
+      });
+      ch.addEventListener("change", contarElegidos);
+      l.append(ch, av, n); caja.append(l);
+    });
+    if (!caja.childNodes.length) {
+      const v = document.createElement("p"); v.className = "sub"; v.style.cssText = "font-size:16px;color:#7FA87A;margin-top:10px";
+      v.textContent = grupo ? "Ya no hay más gente de tus chats para agregar." : "Todavía no tienes chats. Primero invita a alguien.";
+      caja.append(v);
+    }
+    show("s-grupo");
+    contarElegidos();
+    window.scrollTo(0, 0);
+  }
+  const elegidos = () => [...document.querySelectorAll("#g-gente input:checked")];
+  function contarElegidos() {
+    const base = grupoEditado ? grupoEditado.miembros.length : 1;
+    const total = base + elegidos().length;
+    $("g-cuenta").textContent = total + " de " + MAX_GRUPO;
+    document.querySelectorAll("#g-gente input").forEach(i => { i.disabled = !i.checked && total >= MAX_GRUPO; });
+  }
+  $("b-nuevo-grupo").addEventListener("click", () => abrirSelector(null));
+  $("b-volver-grupo").addEventListener("click", () => {
+    if (grupoEditado) abrirGrupo(grupoEditado.id, grupoEditado.nombre); else show("s-chats");
+  });
+  $("b-guardar-grupo").addEventListener("click", async () => {
+    const user = auth.currentUser, m = $("m-grupo"), b = $("b-guardar-grupo");
+    const nombre = $("g-nombre").value.trim(), gente = elegidos();
+    m.classList.remove("ok");
+    if (!user) return;
+    if (!grupoEditado && nombre.length < 2) { m.textContent = "Ponle nombre al grupo (mínimo 2 letras)."; return; }
+    if (!gente.length) { m.textContent = "Elige al menos a una persona."; return; }
+    b.disabled = true;
+    ok(m, grupoEditado ? "Agregando..." : "Creando el grupo...");
+    try {
+      let g = grupoEditado;
+      if (!g) {
+        const ref = await addDoc(collection(db, "grupos"), { nombre, creador: user.uid, miembros: [user.uid], creado: serverTimestamp(), actualizado: serverTimestamp() });
+        g = { id: ref.id, nombre };
+      }
+      const fallaron = [];
+      for (const i of gente) {
+        try { await updateDoc(doc(db, "grupos", g.id), { miembros: arrayUnion(i.value), ["noLeidos." + i.value]: 0 }); }
+        catch (_) { fallaron.push(i.dataset.apodo); }
+      }
+      await abrirGrupo(g.id, g.nombre);
+      if (fallaron.length) { $("m-conv").classList.remove("ok"); $("m-conv").textContent = "No se pudo agregar a: " + fallaron.join(", ") + "."; }
+    } catch (e) {
+      m.classList.remove("ok");
+      m.textContent = e.code === "permission-denied" ? "Sin permiso para crear grupos. Revisa las reglas de Firestore." : "No se pudo crear: " + (e.code || e.message);
+    } finally { b.disabled = false; }
+  });
+
+  function abrirGrupo(id, nombre) {
+    const user = auth.currentUser;
+    if (!user || !perfil) return;
+    cerrarChat();
+    const ref = doc(db, "grupos", id);
+    chatActual = { id, ref, grupo: true, nombre, miembros: [user.uid], creador: "", bloqueadoPor: [] };
+    const cabecera = () => {
+      const g = chatActual;
+      $("c-nombre").textContent = g.nombre;
+      $("c-avatar").classList.add("grupo");
+      ponerAvatar($("c-avatar"), { apodo: g.nombre });
+      $("c-ffid").textContent = g.cargado ? "Grupo · " + g.miembros.length + (g.miembros.length === 1 ? " persona" : " personas") : "Grupo";
+    };
+    $("c-ffid").dataset.uid = "";
+    $("mensajes").textContent = "";
+    show("s-conv");
+    $("m-conv").textContent = "";
+    pintarBloqueo();
+    cabecera();
+    const fuera = (texto) => {
+      if (!chatActual || chatActual.id !== id) return;
+      cerrarChat(); show("s-chats"); $("m-buscar").textContent = texto;
+    };
+    stopChatDoc = onSnapshot(ref, (d) => {
+      if (!chatActual || chatActual.id !== id) return;
+      if (!d.exists()) { fuera("Ese grupo ya no existe."); return; }
+      const g = d.data();
+      if (!g.miembros.includes(user.uid)) { fuera("Ya no estás en ese grupo."); return; }
+      Object.assign(chatActual, { nombre: g.nombre, miembros: g.miembros, creador: g.creador, leido: g.leido || {}, cargado: true });
+      cabecera();
+      if ($("menu-grupo").style.display !== "none") pintarMenuGrupo();
+      marcarLeido();
+    }, () => fuera("Ya no estás en ese grupo."));
+    updateDoc(ref, { ["noLeidos." + user.uid]: 0 }).catch(() => {});
+    stopMensajes = onSnapshot(query(collection(ref, "mensajes"), orderBy("fecha"), limitToLast(100)), (snap) => {
+      const box = $("mensajes");
+      box.textContent = "";
+      burbujas = [];
+      const aviso = document.createElement("div");
+      aviso.className = "privado"; aviso.textContent = "Grupo privado. Solo entra quien agregue el creador, y quien entra ve los mensajes anteriores.";
+      box.append(aviso);
+      let anterior = "";
+      snap.docs.forEach(d => {
+        const msg = d.data({ serverTimestamps: "estimate" });
+        const mio = msg.de === user.uid;
+        const b = document.createElement("div");
+        b.className = "burbuja " + (mio ? "yo" : "el");
+        const h = document.createElement("span");
+        h.className = "hora"; h.textContent = horaDe(msg.fecha);
+        burbujas.push({ el: h, fecha: msg.fecha, mio, pendiente: d.metadata.hasPendingWrites });
+        if (mio) { b.append(msg.texto, h); box.append(b); anterior = msg.de; return; }
+        const fila = document.createElement("div"); fila.className = "fila";
+        const av = document.createElement("div"); av.className = "avatar"; av.setAttribute("aria-hidden", "true");
+        const oculto = heBloqueado(msg.de);
+        if (msg.de !== anterior) {
+          const de = document.createElement("span"); de.className = "de";
+          b.append(de);
+          conPerfil(msg.de, x => { de.textContent = x.apodo; ponerAvatar(av, x); });
+        } else av.style.visibility = "hidden";
+        b.append(oculto ? "Mensaje oculto: bloqueaste a esta persona" : msg.texto, h);
+        if (oculto) b.style.opacity = ".6";
+        fila.append(av, b); box.append(fila);
+        anterior = msg.de;
+      });
+      pintarPalomas();
+      box.scrollTop = box.scrollHeight;
+      marcarLeido();
+    }, () => {});
+  }
+
+  function pintarMenuGrupo() {
+    const user = auth.currentUser, g = chatActual;
+    const soyCreador = g.creador === user.uid;
+    const caja = $("g-miembros");
+    caja.textContent = "";
+    g.miembros.forEach(uid => {
+      const f = document.createElement("div"); f.className = "miembro";
+      const av = document.createElement("div"); av.className = "avatar"; av.setAttribute("aria-hidden", "true");
+      const n = document.createElement("span"); n.className = "n";
+      let apodo = "Jugador";
+      f.append(av, n);
+      conPerfil(uid, x => {
+        apodo = x.apodo;
+        n.textContent = (uid === user.uid ? "Tú" : x.apodo) + (uid === g.creador ? " · Creador" : "");
+        ponerAvatar(av, x);
+      });
+      if (uid !== user.uid) {
+        const rep = document.createElement("button"); rep.type = "button"; rep.className = "mini"; rep.textContent = "Reportar";
+        rep.addEventListener("click", () => abrirReporte(uid, apodo));
+        f.append(rep);
+        if (soyCreador) {
+          const sac = document.createElement("button"); sac.type = "button"; sac.className = "mini rojo"; sac.textContent = "Sacar";
+          sac.addEventListener("click", async () => {
+            if (!confirm("¿Sacar a " + apodo + " del grupo?")) return;
+            try { await updateDoc(g.ref, { miembros: arrayRemove(uid) }); }
+            catch (e) { $("m-conv").textContent = "No se pudo sacar: " + (e.code || e.message); }
+          });
+          f.append(sac);
+        }
+      }
+      caja.append(f);
+    });
+    $("b-g-agregar").style.display = soyCreador && g.miembros.length < MAX_GRUPO ? "block" : "none";
+    $("b-g-nombre").style.display = soyCreador ? "block" : "none";
+  }
+  $("b-g-agregar").addEventListener("click", () => {
+    const g = { id: chatActual.id, nombre: chatActual.nombre, miembros: chatActual.miembros };
+    cerrarChat(); abrirSelector(g);
+  });
+  $("b-g-nombre").addEventListener("click", async () => {
+    const g = chatActual;
+    const nuevo = (prompt("Nombre del grupo:", g.nombre) || "").trim().slice(0, 30);
+    if (!nuevo || nuevo === g.nombre) return;
+    if (nuevo.length < 2) { $("m-conv").textContent = "El nombre lleva mínimo 2 letras."; return; }
+    try { await updateDoc(g.ref, { nombre: nuevo }); ocultarMenus(); }
+    catch (e) { $("m-conv").textContent = "No se pudo cambiar: " + (e.code || e.message); }
+  });
+  // Si se va el creador, el grupo pasa a la persona más antigua; si estaba solo, se borra
+  function salirDeGrupo(uid, g) {
+    const ref = doc(db, "grupos", g.id), resto = g.miembros.filter(u => u !== uid);
+    if (!resto.length) return deleteDoc(ref);
+    return updateDoc(ref, g.creador === uid ? { miembros: arrayRemove(uid), creador: resto[0] } : { miembros: arrayRemove(uid) });
+  }
+  $("b-g-salir").addEventListener("click", async () => {
+    const user = auth.currentUser, g = chatActual;
+    const solo = g.miembros.length === 1;
+    if (!confirm(solo ? "Eres la única persona. Si sales, el grupo se borra. ¿Salir?"
+      : g.creador === user.uid ? "¿Salir del grupo? Otra persona del grupo quedará como creador."
+      : "¿Salir del grupo? Para volver, el creador tendrá que agregarte.")) return;
+    try {
+      const datos = { id: g.id, miembros: g.miembros, creador: g.creador };
+      cerrarChat(); show("s-chats");
+      await salirDeGrupo(user.uid, datos);
+    } catch (e) { $("m-buscar").textContent = "No se pudo salir del grupo: " + (e.code || e.message); }
+  });
+
+  // ---- Versión nueva ----
+  const VERSION = 7; // subir junto con version.json en cada publicación
+  let versionNueva = 0;
+  async function revisarVersion() {
+    try {
+      const x = await (await fetch("version.json?t=" + Date.now(), { cache: "no-store" })).json();
+      if (x.version > VERSION) { versionNueva = x.version; $("b-version").style.display = "block"; }
+    } catch (_) {}
+  }
+  $("b-version").addEventListener("click", () => location.replace(location.pathname + "?v=" + versionNueva + "&t=" + Date.now()));
+  revisarVersion();
+  setInterval(() => { if (aLaVista()) revisarVersion(); }, 600000);
+  document.addEventListener("visibilitychange", () => { if (aLaVista()) revisarVersion(); });
+
   // ---- Enviado / recibido / leído ----
   function pintarPalomas() {
     if (!chatActual) return;
     const leido = chatActual.leido?.[chatActual.otro]?.toMillis?.() || 0;
     const recibido = Math.max(leido, chatActual.recibido?.[chatActual.otro]?.toMillis?.() || 0);
     const mios = burbujas.filter(b => b.mio);
+    if (chatActual.grupo) { // en grupos solo mostramos si ya se envió
+      mios.forEach(b => {
+        const p = document.createElement("span");
+        p.className = "palomas"; p.textContent = b.pendiente ? "…" : "✓";
+        p.setAttribute("role", "img"); p.setAttribute("aria-label", b.pendiente ? "Enviando" : "Enviado");
+        b.el.textContent = horaDe(b.fecha); b.el.append(" ", p);
+      });
+      return;
+    }
     mios.forEach((b, i) => {
       const t = b.fecha?.toMillis?.() || 0;
       const estado = b.pendiente ? "Enviando" : t <= leido ? "Leído" : t <= recibido ? "Recibido" : "Enviado";
@@ -1200,8 +1508,12 @@
   }
 
   $("b-opciones").addEventListener("click", () => {
-    const abierto = $("menu-chat").style.display !== "none";
+    const abierto = $("menu-chat").style.display !== "none", grupoAbierto = $("menu-grupo").style.display !== "none";
     ocultarMenus();
+    if (chatActual && chatActual.grupo) {
+      if (!grupoAbierto) { pintarMenuGrupo(); $("menu-grupo").style.display = "flex"; $("b-opciones").setAttribute("aria-expanded", "true"); }
+      return;
+    }
     if (!abierto) {
       $("menu-chat").style.display = "flex";
       $("b-opciones").setAttribute("aria-expanded", "true");
@@ -1229,20 +1541,23 @@
   });
   $("b-desbloquear").addEventListener("click", () => cambiarBloqueo(false));
 
-  $("b-reportar").addEventListener("click", () => {
-    $("menu-chat").style.display = "none";
+  $("b-reportar").addEventListener("click", () => chatActual && abrirReporte(chatActual.otro, chatActual.apodo));
+  function abrirReporte(uid, apodo) {
+    ocultarMenus();
+    reporteA = uid;
+    $("t-reporte").textContent = "¿POR QUÉ REPORTAS A " + apodo.toUpperCase() + "?";
     $("detalle").value = "";
     $("panel-reporte").style.display = "flex";
-  });
+  }
   $("b-cancelar-reporte").addEventListener("click", ocultarMenus);
   $("b-enviar-reporte").addEventListener("click", async () => {
     const user = auth.currentUser;
-    if (!chatActual || !user) return;
+    if (!chatActual || !user || !reporteA) return;
     const m = $("m-conv");
     try {
       await addDoc(collection(db, "reportes"), {
         de: user.uid,
-        contra: chatActual.otro,
+        contra: reporteA,
         chatId: chatActual.id,
         motivo: $("motivo").value,
         detalle: $("detalle").value.trim().slice(0, 300),
@@ -1250,7 +1565,7 @@
       });
       ocultarMenus();
       m.classList.add("ok");
-      m.textContent = "Gracias. Revisaremos el reporte. Si quieres, también puedes bloquearlo.";
+      m.textContent = "Gracias. Revisaremos el reporte. Si quieres, también puedes bloquearlo en su chat.";
     } catch (e) {
       m.classList.remove("ok");
       m.textContent = "No se pudo enviar el reporte: " + (e.code || e.message);
@@ -1280,7 +1595,13 @@
     if (!confirm("¿Seguro que quieres borrar tu cuenta de Zona GG? Se borrará tu perfil y no se puede deshacer.")) return;
     m.classList.remove("ok");
     let conTel = false;
+    // Firebase exige haber entrado hace poco: lo revisamos antes de tocar nada
+    if (Date.now() - Date.parse(user.metadata?.lastSignInTime) > 240000) {
+      m.textContent = "Por seguridad, cierra sesión, vuelve a entrar y toca Borrar mi cuenta otra vez.";
+      return;
+    }
     try {
+      for (const g of [...gruposDocs]) await salirDeGrupo(user.uid, g);
       conTel = await borrarPerfil(user);
       await deleteUser(user);
       perfil = null;
@@ -1303,10 +1624,14 @@
     const user = auth.currentUser;
     const texto = $("texto").value.trim();
     if (!texto || !chatActual || !user) return;
+    const ref = chatActual.ref;
+    const destinos = chatActual.grupo ? chatActual.miembros.filter(u => u !== user.uid) : [chatActual.otro];
     $("texto").value = "";
     try {
-      await addDoc(collection(chatActual.ref, "mensajes"), { de: user.uid, texto, fecha: serverTimestamp() });
-      await updateDoc(chatActual.ref, { ultimo: texto.slice(0, 80), ultimoDe: user.uid, actualizado: serverTimestamp(), ["noLeidos." + chatActual.otro]: increment(1) });
+      await addDoc(collection(ref, "mensajes"), { de: user.uid, texto, fecha: serverTimestamp() });
+      const suma = {};
+      destinos.forEach(u => { suma["noLeidos." + u] = increment(1); });
+      await updateDoc(ref, { ultimo: texto.slice(0, 80), ultimoDe: user.uid, actualizado: serverTimestamp(), ...suma });
     } catch (x) {
       $("texto").value = texto;
       $("m-conv").textContent = x.code === "permission-denied"
