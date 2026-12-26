@@ -74,6 +74,7 @@
   .avs button.ex[aria-pressed=true]{border-color:#FFD23F;box-shadow:0 0 16px rgba(255,210,63,.6)}
   .candado{position:absolute;right:-5px;bottom:-5px;width:26px;height:26px;border-radius:50%;background:#FFD23F;display:flex;align-items:center;justify-content:center}
   .candado svg{width:14px!important;height:14px!important}
+  .privado{align-self:center;max-width:90%;margin:4px 0 8px;padding:6px 14px;border-radius:12px;background:#0A120A;border:1px solid #1F3A1F;color:#B8E6B0;font-size:14px;text-align:center;overflow-wrap:anywhere}
   .estado{font-size:14px;color:#7FA87A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .estado.on{color:#39FF14;font-weight:700}
   .palomas{font-weight:700;letter-spacing:-3px;margin:0 3px 0 5px}
@@ -941,9 +942,10 @@
       perfiles.set(uid, p);
       return p;
     }).catch(() => { perfiles.delete(uid); return null; }));
+    const poner = (x) => { ponerAvatar(item.querySelector(".avatar"), x); item.querySelector(".n").textContent = x.apodo; };
     const p = perfiles.get(uid);
-    if (p instanceof Promise) p.then(x => { if (x) ponerAvatar(item.querySelector(".avatar"), x); });
-    else if (p) ponerAvatar(item.querySelector(".avatar"), p);
+    if (p instanceof Promise) p.then(x => { if (x) poner(x); });
+    else if (p) poner(p);
   }
 
   function iniciarChats(user) {
@@ -1056,6 +1058,7 @@
   });
   $("buscar").addEventListener("keydown", (e) => { if (e.key === "Enter") $("b-buscar").click(); });
 
+  const textoPrivado = (apodo) => "Chat privado entre tú y " + apodo;
   async function abrirChat(otro) {
     const user = auth.currentUser;
     if (!user || !perfil) return;
@@ -1069,7 +1072,13 @@
       if ($("c-ffid").dataset.uid !== otro.uid) return;
       const j = d.exists() ? d.data() : null;
       $("c-ffid").textContent = j ? (j.usuario ? "@" + j.usuario : "") : "Cuenta borrada";
-      if (j) { perfiles.set(otro.uid, j); ponerAvatar($("c-avatar"), j); }
+      if (j) {
+        perfiles.set(otro.uid, j); ponerAvatar($("c-avatar"), j);
+        $("c-nombre").textContent = otro.apodo = j.apodo;
+        if (chatActual && chatActual.otro === otro.uid) { chatActual.apodo = j.apodo; pintarBloqueo(); }
+        const aviso = document.querySelector("#mensajes .privado");
+        if (aviso) aviso.textContent = textoPrivado(j.apodo);
+      }
       if (j) pintarJuegos($("c-juegos"), j, "No ha agregado juegos.");
     }).catch(() => {});
     $("c-ffid").dataset.uid = otro.uid;
@@ -1109,6 +1118,9 @@
       const box = $("mensajes");
       box.textContent = "";
       burbujas = [];
+      const aviso = document.createElement("div");
+      aviso.className = "privado"; aviso.textContent = textoPrivado(otro.apodo);
+      box.append(aviso);
       snap.docs.forEach(d => {
         const msg = d.data({ serverTimestamps: "estimate" });
         const b = document.createElement("div");
