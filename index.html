@@ -86,7 +86,7 @@
   .acciones.on{display:flex}
   .mini{width:auto;height:44px;padding:0 10px;background:none;border:1px solid #1F3A1F;border-radius:10px;color:#E8FFE3;font-family:Rajdhani,sans-serif;font-size:15px;font-weight:700;letter-spacing:0;flex-shrink:0}
   .mini.rojo{color:#FF6B6B}
-  #b-version{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));width:calc(100% - 40px);max-width:400px;z-index:20;font-family:Rajdhani,sans-serif;font-size:17px;letter-spacing:0;background:#E8FFE3;color:#041004;display:none}
+  #b-version{display:none;flex-shrink:0;margin-bottom:20px;font-family:Rajdhani,sans-serif;font-size:17px;letter-spacing:0;background:#E8FFE3;color:#041004}
   .privado{align-self:center;max-width:90%;margin:4px 0 8px;padding:6px 14px;border-radius:12px;background:#0A120A;border:1px solid #1F3A1F;color:#B8E6B0;font-size:14px;text-align:center;overflow-wrap:anywhere}
   .estado{font-size:14px;color:#7FA87A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .estado.on{color:#39FF14;font-weight:700}
@@ -97,6 +97,8 @@
 </head>
 <body>
 <div class="app">
+
+  <button id="b-version" type="button">Hay una versión nueva. Toca para actualizar</button>
 
   <!-- Bienvenida -->
   <section class="screen on" id="s-welcome">
@@ -353,7 +355,6 @@
     <p class="fine"><a href="privacidad.html">Política de privacidad</a></p>
   </section>
 
-  <button id="b-version" type="button">Hay una versión nueva. Toca para actualizar</button>
   <div id="recaptcha"></div>
 </div>
 
@@ -365,7 +366,8 @@
     signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import {
-    getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, serverTimestamp,
+    initializeFirestore, persistentLocalCache, persistentMultipleTabManager, writeBatch, waitForPendingWrites, terminate, clearIndexedDbPersistence,
+    doc, getDoc, setDoc, updateDoc, addDoc, serverTimestamp,
     collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot, increment, deleteDoc, arrayUnion, arrayRemove, runTransaction
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
@@ -384,7 +386,19 @@
   const app = initializeApp(firebaseConfig);
   const auth = getAuth(app);
   auth.languageCode = "es";
-  const db = getFirestore(app);
+  // Los chats y lo que falta por enviar se guardan en el celular: si se va el internet
+  // o se cierra la app, los mensajes salen solos al volver la conexión.
+  const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+  // true si todo lo pendiente ya llegó al servidor antes de "ms"
+  const todoEnviado = (ms) => Promise.race([
+    waitForPendingWrites(db).then(() => true, () => false),
+    new Promise(f => setTimeout(() => f(false), ms))
+  ]);
+  // Al salir de la cuenta borramos los chats guardados en este celular
+  async function limpiarCelular() {
+    try { await terminate(db); await clearIndexedDbPersistence(db); } catch (_) {}
+    location.replace(location.pathname);
+  }
 
   let perfil = null;
   const $ = (id) => document.getElementById(id);
@@ -813,12 +827,17 @@
   // si deja de renovarse (sin internet, app cerrada) los demás lo ven desconectado.
   const LATIDO = 60000, VENCE = 150000;
   const aLaVista = () => document.visibilityState === "visible";
+  let latidoEnCola = "";
   let oculto = false, relojLatido = null, presenciaLista = false;
   async function latido(enLinea = aLaVista()) {
     const user = auth.currentUser;
     if (!user || !presenciaLista) return;
     const datos = oculto ? { enLinea: false, oculto: true } : { enLinea, visto: serverTimestamp(), oculto: false };
+    const clave = datos.enLinea + "|" + datos.oculto;
+    if (latidoEnCola === clave) return; // sin internet no juntamos latidos repetidos
+    latidoEnCola = clave;
     try { await setDoc(doc(db, "presencia", user.uid), datos); } catch (_) {}
+    if (latidoEnCola === clave) latidoEnCola = "";
   }
   async function iniciarPresencia(user) {
     if (presenciaLista) return;
@@ -834,12 +853,15 @@
   }
   function detenerPresencia() {
     clearInterval(relojLatido);
-    presenciaLista = false; oculto = false;
+    presenciaLista = false; oculto = false; latidoEnCola = "";
   }
   async function salir() {
     // Sin internet no esperamos: a los demás se les vence solo
     await Promise.race([latido(false), new Promise(f => setTimeout(f, 1500))]);
-    signOut(auth);
+    // Si quedan mensajes sin enviar los conservamos: saldrán cuando vuelva a entrar con esta cuenta
+    const limpio = await todoEnviado(2500);
+    await signOut(auth);
+    if (limpio) await limpiarCelular();
   }
   document.addEventListener("visibilitychange", () => {
     if (!oculto) latido();
@@ -877,6 +899,7 @@
   //                    ultimo, ultimoDe, actualizado, recibido {uid: fecha}, leido {uid: fecha}
   // chats/{id}/mensajes/{auto}: de, texto, fecha
   let burbujas = []; // [{ el, fecha, mio, pendiente }] del chat abierto
+  let soloGuardado = true;
   let chatsDocs = [], gruposDocs = [], stopGrupos = null, reporteA = null;
   let stopLista = null, stopMensajes = null, stopChatDoc = null, chatActual = null;
 
@@ -1008,6 +1031,7 @@
     const q = query(collection(db, "chats"), where("miembros", "array-contains", user.uid));
     stopLista = onSnapshot(q, (snap) => {
       chatsDocs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      soloGuardado = !!snap.metadata?.fromCache;
       pintarLista(user);
     }, (e) => {
       $("m-buscar").textContent = e.code === "permission-denied"
@@ -1024,7 +1048,7 @@
     lista.textContent = "";
     const todos = [...chatsDocs, ...gruposDocs]
       .sort((a, b) => (b.actualizado?.toMillis?.() || 0) - (a.actualizado?.toMillis?.() || 0));
-    $("sin-chats").style.display = todos.length ? "none" : "block";
+    $("sin-chats").style.display = todos.length || soloGuardado ? "none" : "block";
     let total = 0;
     todos.forEach(c => {
       let nuevos = (c.noLeidos && c.noLeidos[user.uid]) || 0;
@@ -1323,7 +1347,7 @@
     };
     stopChatDoc = onSnapshot(ref, (d) => {
       if (!chatActual || chatActual.id !== id) return;
-      if (!d.exists()) { fuera("Ese grupo ya no existe."); return; }
+      if (!d.exists()) { if (!d.metadata.fromCache) fuera("Ese grupo ya no existe."); return; }
       const g = d.data();
       if (!g.miembros.includes(user.uid)) { fuera("Ya no estás en ese grupo."); return; }
       Object.assign(chatActual, { nombre: g.nombre, miembros: g.miembros, admins: g.admins || [], creador: g.creador, leido: g.leido || {}, cargado: true });
@@ -1467,7 +1491,7 @@
   }
 
   // ---- Versión nueva ----
-  const VERSION = 8; // subir junto con version.json en cada publicación
+  const VERSION = 9; // subir junto con version.json en cada publicación
   let versionNueva = 0;
   async function revisarVersion() {
     try {
@@ -1475,7 +1499,12 @@
       if (x.version > VERSION) { versionNueva = x.version; $("b-version").style.display = "block"; }
     } catch (_) {}
   }
-  $("b-version").addEventListener("click", () => location.replace(location.pathname + "?v=" + versionNueva + "&t=" + Date.now()));
+  $("b-version").addEventListener("click", async () => {
+    $("b-version").disabled = true;
+    $("b-version").textContent = "Actualizando...";
+    await todoEnviado(3000);
+    location.replace(location.pathname + "?v=" + versionNueva + "&t=" + Date.now());
+  });
   revisarVersion();
   setInterval(() => { if (aLaVista()) revisarVersion(); }, 600000);
   document.addEventListener("visibilitychange", () => { if (aLaVista()) revisarVersion(); });
@@ -1642,6 +1671,7 @@
       perfil = null;
       show("s-welcome");
       alert("Tu cuenta fue borrada.");
+      limpiarCelular();
     } catch (e) {
       // Si no se pudo borrar la cuenta, devolvemos el perfil para no dejarla a medias
       if (perfil && auth.currentUser) {
@@ -1663,12 +1693,15 @@
     const destinos = chatActual.grupo ? chatActual.miembros.filter(u => u !== user.uid) : [chatActual.otro];
     $("texto").value = "";
     try {
-      await addDoc(collection(ref, "mensajes"), { de: user.uid, texto, fecha: serverTimestamp() });
       const suma = {};
       destinos.forEach(u => { suma["noLeidos." + u] = increment(1); });
-      await updateDoc(ref, { ultimo: texto.slice(0, 80), ultimoDe: user.uid, actualizado: serverTimestamp(), ...suma });
+      // Juntos en un solo envío: o llegan los dos o ninguno, también sin internet
+      const envio = writeBatch(db);
+      envio.set(doc(collection(ref, "mensajes")), { de: user.uid, texto, fecha: serverTimestamp() });
+      envio.update(ref, { ultimo: texto.slice(0, 80), ultimoDe: user.uid, actualizado: serverTimestamp(), ...suma });
+      await envio.commit();
     } catch (x) {
-      $("texto").value = texto;
+      if (!$("texto").value) $("texto").value = texto;
       $("m-conv").textContent = x.code === "permission-denied"
         ? "Sin permiso para enviar. Revisa las reglas de Firestore."
         : "No se pudo enviar: " + (x.code || x.message);
