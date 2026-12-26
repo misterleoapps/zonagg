@@ -44,6 +44,12 @@ service cloud.firestore {
       allow delete: if logueado() && resource.data.uid == request.auth.uid;
     }
 
+    // Avatares exclusivos: compras/{uid} = { avatares: [ids] }. Nadie los escribe desde la app.
+    match /compras/{uid} {
+      allow get: if logueado() && request.auth.uid == uid;
+      allow write: if false;
+    }
+
     match /jugadores/{uid} {
       function soltoUsuarioAnterior() {
         return resource.data.get('usuario', '') == ''
@@ -53,6 +59,11 @@ service cloud.firestore {
       function usuarioOk() {
         return request.resource.data.get('usuario', '') == ''
           || getAfter(/databases/$(database)/documents/usuarios/$(request.resource.data.usuario)).data.uid == uid;
+      }
+      // Los exclusivos solo los puede usar quien los tiene en compras/{uid}
+      function avatarOk(a) {
+        return a in ['', 'robot', 'gato', 'zorro', 'calavera', 'fantasma', 'alien', 'panda', 'slime']
+          || (a is string && a in get(/databases/$(database)/documents/compras/$(uid)).data.avatares);
       }
       function juegoOk(j, id) { return !(id in j) || (j[id] is string && j[id].size() <= 40); }
       function juegosOk(j) {
@@ -70,13 +81,14 @@ service cloud.firestore {
       allow read: if logueado();
       allow create, update: if logueado()
         && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['ffId', 'apodo', 'usuario', 'juegos', 'creado', 'actualizado'])
+        && request.resource.data.keys().hasOnly(['ffId', 'apodo', 'usuario', 'juegos', 'avatar', 'creado', 'actualizado'])
         && request.resource.data.ffId is string
         && (request.resource.data.ffId == '' || (request.resource.data.ffId.matches('^[0-9]{6,13}$')
           && getAfter(/databases/$(database)/documents/ids/$(request.resource.data.ffId)).data.uid == uid))
         && (resource == null || resource.data.ffId == request.resource.data.ffId || soltoIdAnterior())
         && usuarioOk()
         && (resource == null || resource.data.get('usuario', '') == request.resource.data.get('usuario', '') || soltoUsuarioAnterior())
+        && avatarOk(request.resource.data.get('avatar', ''))
         && juegosOk(request.resource.data.get('juegos', {}))
         && request.resource.data.apodo is string
         && request.resource.data.apodo.size() >= 2

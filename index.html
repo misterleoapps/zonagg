@@ -63,6 +63,17 @@
   .marca input{width:24px;height:24px;flex-shrink:0;padding:0;margin:0;accent-color:#39FF14}
   .juego input[type=text]{margin-bottom:8px}
   .avatar,#p-avatar,.badge,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .con-avatar{overflow:hidden;padding:0}
+  .con-avatar svg{width:92%;height:92%;display:block;pointer-events:none}
+  .avs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  .avs button{position:relative;width:100%;height:auto;aspect-ratio:1;padding:0;border-radius:50%;border:3px solid #1F3A1F;background:#0A120A;color:#39FF14;font-size:24px;letter-spacing:0;display:flex;align-items:center;justify-content:center}
+  .avs button svg{width:92%;height:92%;pointer-events:none}
+  .avs .dib{width:100%;height:100%;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  .avs button[aria-pressed=true]{border-color:#39FF14;box-shadow:0 0 16px rgba(57,255,20,.6)}
+  .avs button.ex{border-color:#B8860B}
+  .avs button.ex[aria-pressed=true]{border-color:#FFD23F;box-shadow:0 0 16px rgba(255,210,63,.6)}
+  .candado{position:absolute;right:-5px;bottom:-5px;width:26px;height:26px;border-radius:50%;background:#FFD23F;display:flex;align-items:center;justify-content:center}
+  .candado svg{width:14px!important;height:14px!important}
   .estado{font-size:14px;color:#7FA87A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .estado.on{color:#39FF14;font-weight:700}
   .palomas{font-weight:700;letter-spacing:-3px;margin:0 3px 0 5px}
@@ -259,12 +270,30 @@
     </form>
   </section>
 
+  <!-- Avatar -->
+  <section class="screen" id="s-avatar">
+    <button class="back" id="b-volver-perfil" aria-label="Volver a mi perfil"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#39FF14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <h1>ELIGE TU AVATAR</h1>
+    <div style="display:flex;align-items:center;gap:18px">
+      <div class="avatar" id="av-muestra" aria-hidden="true" style="width:96px;height:96px;font-size:36px"></div>
+      <div><div id="av-nombre" style="font-family:Orbitron,sans-serif;font-weight:800;font-size:17px"></div><div id="av-tipo" class="estado" style="white-space:normal"></div></div>
+    </div>
+    <button class="btn" id="b-guardar-avatar" type="button">USAR ESTE AVATAR</button>
+    <p class="msg" id="m-avatar" role="status"></p>
+    <h2 style="margin:0;font-size:18px;color:#B8E6B0">Gratis</h2>
+    <div class="avs" id="avs-gratis"></div>
+    <h2 style="margin:0;font-size:18px;color:#FFD23F">Exclusivos</h2>
+    <div class="avs" id="avs-ex"></div>
+    <div style="height:12px"></div>
+  </section>
+
   <!-- Perfil -->
   <section class="screen" id="s-home">
     <button class="back" data-go="s-chats" aria-label="Volver a chats"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#39FF14" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>
     <h1>MI PERFIL 🎮</h1>
     <div class="card" style="align-items:center;text-align:center;padding:24px 18px">
-      <div id="p-avatar" aria-hidden="true" style="width:84px;height:84px;border-radius:50%;border:2px solid #39FF14;box-shadow:0 0 20px rgba(57,255,20,.35);display:flex;align-items:center;justify-content:center;font-family:Orbitron,sans-serif;font-weight:800;font-size:32px;color:#39FF14;background:#050805"></div>
+      <button id="p-avatar" type="button" aria-label="Cambiar avatar" style="padding:0;letter-spacing:0;width:84px;height:84px;border-radius:50%;border:2px solid #39FF14;box-shadow:0 0 20px rgba(57,255,20,.35);display:flex;align-items:center;justify-content:center;font-family:Orbitron,sans-serif;font-weight:800;font-size:32px;color:#39FF14;background:#050805"></button>
+      <button class="link" id="b-avatar" type="button" style="height:36px">Cambiar avatar</button>
       <div id="p-apodo" style="font-family:Orbitron,sans-serif;font-weight:800;font-size:22px;color:#E8FFE3;margin-top:6px;word-break:break-all"></div>
       <div><b id="p-usuario"></b></div>
     </div>
@@ -300,6 +329,8 @@
     getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, serverTimestamp,
     collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot, increment, deleteDoc, arrayUnion, arrayRemove, runTransaction
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+  import { AVATARES } from "./avatares.js?v=1";
 
   const firebaseConfig = {
     apiKey: "AIzaSyBLL2R7S1BLucBOhE-PVFGtJXiDmoqrYIM",
@@ -435,9 +466,79 @@
     $("p-usuario").textContent = perfil.usuario ? "@" + perfil.usuario : "Sin @usuario";
     pintarJuegos($("p-juegos"), perfil, "Todavía no agregas juegos.");
     $("b-edit").textContent = perfil.usuario ? "Editar perfil" : "Crear mi @usuario";
-    $("p-avatar").textContent = inicial(perfil.apodo);
+    ponerAvatar($("p-avatar"), perfil);
     show("s-home");
   }
+  // ---- Avatares ----
+  // jugadores/{uid}.avatar = id de avatares.js, o "" para la letra del apodo.
+  const avatarDe = (p) => p && p.avatar && Object.hasOwn(AVATARES, p.avatar) ? AVATARES[p.avatar] : null;
+  const dibujo = (a) => '<svg viewBox="0 0 100 100" aria-hidden="true">' + a.svg + "</svg>"; // solo dibujos nuestros, nunca texto del jugador
+  function ponerAvatar(el, p) {
+    const a = avatarDe(p);
+    el.classList.toggle("con-avatar", !!a);
+    el.style.background = a ? a.fondo : "#050805";
+    el.style.borderColor = a && a.exclusivo ? "#FFD23F" : "#39FF14";
+    if (a) el.innerHTML = dibujo(a); else el.textContent = inicial(p && p.apodo);
+  }
+  let elegido = "", misExclusivos = [];
+  const tengo = (id) => !id || !AVATARES[id].exclusivo || misExclusivos.includes(id);
+  function pintarGaleria() {
+    $("avs-gratis").textContent = ""; $("avs-ex").textContent = "";
+    [["", { nombre: "Tu letra" }], ...Object.entries(AVATARES)].forEach(([id, a]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.av = id;
+      b.setAttribute("aria-label", a.nombre + (tengo(id) ? "" : ", exclusivo, muy pronto"));
+      b.setAttribute("aria-pressed", String(id === elegido));
+      const d = document.createElement("span"); d.className = "dib";
+      if (id) { d.style.background = a.fondo; d.innerHTML = dibujo(a); } else d.textContent = inicial(perfil.apodo);
+      b.append(d);
+      if (a.exclusivo) b.classList.add("ex");
+      if (!tengo(id)) b.insertAdjacentHTML("beforeend", '<span class="candado"><svg viewBox="0 0 24 24" fill="none" stroke="#241A00" stroke-width="3"><rect x="4" y="11" width="16" height="10" rx="2" fill="#241A00"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>');
+      b.addEventListener("click", () => { elegido = id; $("m-avatar").textContent = ""; marcarElegido(); window.scrollTo({ top: 0, behavior: "smooth" }); });
+      $(a.exclusivo ? "avs-ex" : "avs-gratis").append(b);
+    });
+    marcarElegido();
+  }
+  function marcarElegido() {
+    document.querySelectorAll(".avs button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.av === elegido)));
+    const a = elegido ? AVATARES[elegido] : null;
+    ponerAvatar($("av-muestra"), { apodo: perfil.apodo, avatar: elegido });
+    $("av-nombre").textContent = a ? a.nombre : "Tu letra";
+    $("av-tipo").textContent = !a || !a.exclusivo ? "Gratis" : tengo(elegido) ? "Exclusivo · Es tuyo" : "Exclusivo · Muy pronto a la venta";
+    $("b-guardar-avatar").disabled = !tengo(elegido);
+    $("b-guardar-avatar").textContent = tengo(elegido) ? "USAR ESTE AVATAR" : "MUY PRONTO";
+  }
+  async function abrirAvatares() {
+    const user = auth.currentUser;
+    if (!user || !perfil) return;
+    elegido = avatarDe(perfil) ? perfil.avatar : "";
+    pintarGaleria();
+    show("s-avatar");
+    window.scrollTo(0, 0);
+    try {
+      const snap = await getDoc(doc(db, "compras", user.uid));
+      if (auth.currentUser?.uid !== user.uid) return;
+      misExclusivos = (snap.exists() && snap.data().avatares) || [];
+      pintarGaleria();
+    } catch (_) {}
+  }
+  $("b-avatar").addEventListener("click", abrirAvatares);
+  $("p-avatar").addEventListener("click", abrirAvatares);
+  $("b-volver-perfil").addEventListener("click", () => auth.currentUser && pintarPerfil(auth.currentUser));
+  $("b-guardar-avatar").addEventListener("click", async () => {
+    const user = auth.currentUser, m = $("m-avatar"), id = elegido;
+    if (!user || !tengo(id)) return;
+    $("b-guardar-avatar").disabled = true;
+    try {
+      await updateDoc(doc(db, "jugadores", user.uid), { avatar: id, actualizado: serverTimestamp() });
+      perfil = { ...perfil, avatar: id };
+      pintarPerfil(user);
+    } catch (e) {
+      m.classList.remove("ok");
+      m.textContent = "No se pudo guardar el avatar: " + (e.code || e.message);
+    } finally { $("b-guardar-avatar").disabled = !tengo(elegido); }
+  });
+
   const inicial = (t) => (t || "?").trim().charAt(0).toUpperCase() || "?";
 
   // ---- Mis juegos ----
@@ -560,7 +661,7 @@
         if (verTel && !mio) cambios.push(() => t.set(ref, { uid }));
         if (!verTel && mio) cambios.push(() => t.delete(ref));
       }
-      const datos = { ffId: nuevo.ffId || "", apodo: nuevo.apodo, usuario: nuevo.usuario || "", juegos: nuevo.juegos || {}, actualizado: serverTimestamp() };
+      const datos = { ffId: nuevo.ffId || "", apodo: nuevo.apodo, usuario: nuevo.usuario || "", juegos: nuevo.juegos || {}, avatar: nuevo.avatar || "", actualizado: serverTimestamp() };
       if (!antes.exists()) datos.creado = serverTimestamp();
       t.set(refJ, datos, { mergeFields: Object.keys(datos) });
       cambios.forEach(f => f());
@@ -616,7 +717,7 @@
     $("b-save").disabled = true;
     ok(m, "Guardando...");
     try {
-      await guardarPerfil(user, { ffId, apodo, usuario, juegos }, verTel);
+      await guardarPerfil(user, { ffId, apodo, usuario, juegos, avatar: perfil && perfil.avatar }, verTel);
       const editando = !!perfil;
       perfil = { ...(perfil || {}), ffId, apodo, usuario, juegos };
       if (editando && $("ver-linea").checked === oculto) { oculto = !oculto; latido(); }
@@ -660,9 +761,10 @@
       cargarPerfil(user);
     } else {
       perfil = null;
+      misExclusivos = []; perfiles.clear();
       detenerChats();
       detenerPresencia();
-      const enSesion = ["s-home", "s-ffid", "s-loading", "s-chats", "s-conv"].some(id => $(id).classList.contains("on"));
+      const enSesion = ["s-home", "s-avatar", "s-ffid", "s-loading", "s-chats", "s-conv"].some(id => $(id).classList.contains("on"));
       if (enSesion) show("s-welcome");
     }
   });
@@ -809,12 +911,12 @@
       : d.toLocaleDateString("es", { day: "numeric", month: "short" });
   };
 
-  function itemJugador(apodo, ffId, sub, onClick, nuevos = 0) {
+  function itemJugador(apodo, ffId, sub, onClick, nuevos = 0, p = null) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "item";
     const av = document.createElement("div");
-    av.className = "avatar"; av.setAttribute("aria-hidden", "true"); av.textContent = inicial(apodo);
+    av.className = "avatar"; av.setAttribute("aria-hidden", "true"); ponerAvatar(av, p || { apodo });
     const t = document.createElement("div"); t.className = "t";
     const n = document.createElement("div"); n.className = "n"; n.textContent = apodo;
     const u = document.createElement("div"); u.className = "u"; u.textContent = sub;
@@ -829,6 +931,19 @@
     }
     b.addEventListener("click", onClick);
     return b;
+  }
+
+  // Perfiles de la gente con la que chateo, para pintar su avatar (se leen una vez por sesión)
+  const perfiles = new Map();
+  function avatarEnLista(item, uid) {
+    if (!perfiles.has(uid)) perfiles.set(uid, getDoc(doc(db, "jugadores", uid)).then(d => {
+      const p = d.exists() ? d.data() : null;
+      perfiles.set(uid, p);
+      return p;
+    }).catch(() => { perfiles.delete(uid); return null; }));
+    const p = perfiles.get(uid);
+    if (p instanceof Promise) p.then(x => { if (x) ponerAvatar(item.querySelector(".avatar"), x); });
+    else if (p) ponerAvatar(item.querySelector(".avatar"), p);
   }
 
   function iniciarChats(user) {
@@ -866,7 +981,9 @@
           nuevos = 0;
         }
         total += nuevos;
-        lista.append(itemJugador(nombre, ffId, previo, () => abrirChat({ uid: otro, apodo: nombre, ffId }), nuevos));
+        const item = itemJugador(nombre, ffId, previo, () => abrirChat({ uid: otro, apodo: nombre, ffId }), nuevos);
+        avatarEnLista(item, otro);
+        lista.append(item);
       });
       const tn = $("total-nuevos");
       tn.textContent = total > 99 ? "99+" : String(total);
@@ -930,7 +1047,7 @@
       }
       lista.forEach(j => {
         const sub = [j.usuario ? "@" + j.usuario : "", j.como, "Toca para chatear"].filter(Boolean).join(" · ");
-        res.append(itemJugador(j.apodo, j.ffId, sub, () => abrirChat({ uid: j.uid, apodo: j.apodo, ffId: j.ffId || "" })));
+        res.append(itemJugador(j.apodo, j.ffId, sub, () => abrirChat({ uid: j.uid, apodo: j.apodo, ffId: j.ffId || "" }), 0, j));
       });
     } catch (e) {
       m.classList.remove("ok");
@@ -952,10 +1069,12 @@
       if ($("c-ffid").dataset.uid !== otro.uid) return;
       const j = d.exists() ? d.data() : null;
       $("c-ffid").textContent = j ? (j.usuario ? "@" + j.usuario : "") : "Cuenta borrada";
+      if (j) { perfiles.set(otro.uid, j); ponerAvatar($("c-avatar"), j); }
       if (j) pintarJuegos($("c-juegos"), j, "No ha agregado juegos.");
     }).catch(() => {});
     $("c-ffid").dataset.uid = otro.uid;
-    $("c-avatar").textContent = inicial(otro.apodo);
+    const conocido = perfiles.get(otro.uid);
+    ponerAvatar($("c-avatar"), conocido && !(conocido instanceof Promise) ? conocido : { apodo: otro.apodo });
     $("mensajes").textContent = "";
     $("m-conv").textContent = "";
     show("s-conv");
