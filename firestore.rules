@@ -10,7 +10,7 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['ffId', 'apodo', 'creado', 'actualizado'])
         && request.resource.data.ffId is string
-        && request.resource.data.ffId.matches('^[0-9]{6,13}$')
+        && (request.resource.data.ffId == '' || request.resource.data.ffId.matches('^[0-9]{6,13}$'))
         && request.resource.data.apodo is string
         && request.resource.data.apodo.size() >= 2
         && request.resource.data.apodo.size() <= 24;

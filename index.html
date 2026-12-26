@@ -64,9 +64,12 @@
     <h1 class="logo">ZONA GG</h1>
     <p class="by">by Novaline Games</p>
     <p class="sub" style="text-align:center">El chat de los gamers de Free Fire.</p>
+    <p class="card" id="aviso-invitacion" style="display:none;margin:0;text-align:center;border-color:#39FF14">Te invitaron a chatear en Zona GG. Entra y se abre el chat con tu amigo.</p>
     <div class="grow"></div>
     <button class="btn" data-go="s-phone">ENTRAR CON CELULAR</button>
-    <button class="ghost" data-go="s-email">Entrar con correo</button>
+    <button class="ghost" id="b-google">Entrar con Google</button>
+    <button class="link" data-go="s-email">Entrar con correo y contraseña</button>
+    <p class="msg" id="m-google" style="text-align:center"></p>
     <p class="fine">Al continuar aceptas la <a href="privacidad.html">Política de privacidad</a>.</p>
   </section>
 
@@ -138,23 +141,24 @@
   <section class="screen" id="s-loading">
     <div class="grow"></div>
     <h1 class="logo" style="font-size:28px">ZONA GG</h1>
-    <p class="sub" style="text-align:center">Cargando tu perfil...</p>
+    <p class="sub" id="txt-cargando" style="text-align:center">Cargando tu perfil...</p>
+    <button class="ghost" id="b-reintentar" style="display:none">Reintentar</button>
     <div class="grow"></div>
   </section>
 
   <!-- ID de Free Fire / perfil -->
   <section class="screen" id="s-ffid">
-    <div><h1 id="ff-title">TU ID DE FREE FIRE</h1><p class="sub" style="margin-top:8px">Vincula tu cuenta de Free Fire para que tus amigos te encuentren.</p></div>
+    <div><h1 id="ff-title">TU APODO</h1><p class="sub" id="ff-sub" style="margin-top:8px"></p></div>
     <div>
-      <label for="ffid">ID DE FREE FIRE</label>
-      <input id="ffid" type="text" inputmode="numeric" maxlength="13" placeholder="Ej. 1234567890" style="font-family:Orbitron,sans-serif;letter-spacing:1px">
-      <p class="fine" style="text-align:left;margin-top:6px">Lo encuentras en tu perfil dentro del juego, debajo de tu nombre.</p>
-    </div>
-    <div>
-      <label for="apodo">TU APODO EN EL JUEGO</label>
+      <label for="apodo">TU APODO</label>
       <input id="apodo" type="text" maxlength="24" autocomplete="nickname" placeholder="Ej. MisterLeo">
     </div>
-    <button class="btn" id="b-save">GUARDAR PERFIL</button>
+    <div id="caja-ffid">
+      <label for="ffid">ID DE FREE FIRE (OPCIONAL)</label>
+      <input id="ffid" type="text" inputmode="numeric" maxlength="13" placeholder="Ej. 1234567890" style="font-family:Orbitron,sans-serif;letter-spacing:1px">
+      <p class="fine" style="text-align:left;margin-top:6px">Lo encuentras en tu perfil dentro del juego, debajo de tu nombre. Sirve para que otros jugadores te busquen.</p>
+    </div>
+    <button class="btn" id="b-save">GUARDAR</button>
     <p class="msg" id="m-ff"></p>
     <button class="link" id="b-cancel-edit" style="display:none">Cancelar</button>
     <div class="grow"></div>
@@ -174,10 +178,15 @@
         <button class="btn" id="b-buscar" style="width:110px;flex-shrink:0;font-size:13px;letter-spacing:1px">BUSCAR</button>
       </div>
     </div>
-    <p class="msg" id="m-buscar"></p>
+    <p class="msg" id="m-buscar" style="min-height:0"></p>
     <div id="resultado"></div>
+    <div class="row">
+      <button class="ghost" id="b-invitar" type="button" style="border-color:#39FF14;color:#39FF14">Invitar por WhatsApp</button>
+      <button class="ghost" id="b-copiar" type="button" style="width:130px;flex-shrink:0">Copiar enlace</button>
+    </div>
+    <button class="link" id="b-agregar-id" type="button" style="display:none;height:auto;padding:4px 0">Agrega tu ID de Free Fire para que te encuentren</button>
     <div id="lista-chats" style="display:flex;flex-direction:column;gap:10px"></div>
-    <p class="sub" id="sin-chats" style="font-size:16px;color:#7FA87A;text-align:center;display:none">Todavía no tienes chats. Busca a un amigo por su ID de Free Fire.</p>
+    <p class="sub" id="sin-chats" style="font-size:16px;color:#7FA87A;text-align:center;display:none">Todavía no tienes chats. Invita a un amigo o búscalo por su ID de Free Fire.</p>
   </section>
 
   <!-- Conversación -->
@@ -248,7 +257,7 @@
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
   import {
     getAuth, onAuthStateChanged, signOut, deleteUser,
-    RecaptchaVerifier, signInWithPhoneNumber,
+    RecaptchaVerifier, signInWithPhoneNumber, GoogleAuthProvider, signInWithPopup,
     signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import {
@@ -271,8 +280,10 @@
   auth.languageCode = "es";
   const db = getFirestore(app);
 
+  let perfil = null;
   const $ = (id) => document.getElementById(id);
   const show = (id) => {
+    if (id === "s-chats") $("b-agregar-id").style.display = perfil && !perfil.ffId ? "block" : "none";
     document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
     document.querySelectorAll(".msg").forEach(m => { m.textContent = ""; m.classList.remove("ok"); });
   };
@@ -292,9 +303,13 @@
     "auth/missing-password": "Escribe tu contraseña.",
     "auth/weak-password": "La contraseña debe tener mínimo 6 caracteres.",
     "auth/email-already-in-use": "Ese correo ya tiene cuenta. Toca ENTRAR.",
-    "auth/invalid-credential": "Correo o contraseña incorrectos. Si no tienes cuenta, toca Crear cuenta nueva.",
+    "auth/invalid-credential": "Correo o contraseña incorrectos. Si no tienes cuenta, toca Crear cuenta nueva. Si ya entraste con Google, usa ese botón.",
     "auth/user-not-found": "No hay cuenta con ese correo. Toca Crear cuenta nueva.",
     "auth/wrong-password": "Contraseña incorrecta.",
+    "auth/popup-blocked": "Tu navegador bloqueó la ventana de Google. Permite ventanas emergentes o abre Zona GG en Chrome o Safari.",
+    "auth/popup-closed-by-user": "Cerraste la ventana de Google antes de terminar. Inténtalo otra vez.",
+    "auth/cancelled-popup-request": "Inténtalo otra vez.",
+    "auth/account-exists-with-different-credential": "Ese correo ya tiene cuenta. Entra con correo y contraseña.",
     "auth/network-request-failed": "Sin conexión. Revisa tu internet."
   };
   const err = (el, e) => { el.classList.remove("ok"); el.textContent = errores[e.code] || ("Error: " + (e.code || e.message)); };
@@ -340,6 +355,19 @@
     finally { $("b-verify").disabled = false; }
   });
 
+  // ---- Google ----
+  $("b-google").addEventListener("click", async () => {
+    const m = $("m-google");
+    m.textContent = "";
+    const proveedor = new GoogleAuthProvider();
+    proveedor.setCustomParameters({ prompt: "select_account" });
+    try { await signInWithPopup(auth, proveedor); }
+    catch (e) {
+      err(m, e);
+      if (e.code === "auth/operation-not-allowed") m.textContent = "Entrar con Google todavía no está activado. Usa tu celular o correo.";
+    }
+  });
+
   // ---- Correo ----
   const creds = () => [$("email").value.trim(), $("pass").value];
   $("b-login").addEventListener("click", async () => {
@@ -363,21 +391,23 @@
   $("b-logout2").addEventListener("click", () => signOut(auth));
 
   // ---- Perfil del jugador (Firestore: jugadores/{uid}) ----
-  let perfil = null;
-
   function pintarPerfil(user) {
-    $("u-method").textContent = user.phoneNumber ? "Celular" : "Correo";
+    $("u-method").textContent = user.phoneNumber ? "Celular"
+      : (user.providerData || []).some(p => p.providerId === "google.com") ? "Google" : "Correo";
     $("u-id").textContent = user.phoneNumber || user.email;
     $("p-apodo").textContent = perfil.apodo;
-    $("p-ffid").textContent = perfil.ffId;
+    $("p-ffid").textContent = perfil.ffId || "Sin agregar";
+    $("b-edit").textContent = perfil.ffId ? "Editar perfil" : "Agregar mi ID de Free Fire";
     $("p-avatar").textContent = inicial(perfil.apodo);
     show("s-home");
   }
   const inicial = (t) => (t || "?").trim().charAt(0).toUpperCase() || "?";
 
   function abrirEditor(editando) {
-    $("ff-title").textContent = editando ? "EDITAR PERFIL" : "TU ID DE FREE FIRE";
-    $("ffid").value = perfil ? perfil.ffId : "";
+    $("ff-title").textContent = editando ? "EDITAR PERFIL" : "TU APODO";
+    $("ff-sub").textContent = editando ? "Cambia tu apodo o tu ID de Free Fire." : "Así te verán los demás. Tu ID de Free Fire lo puedes agregar después.";
+    $("caja-ffid").style.display = editando ? "block" : "none";
+    $("ffid").value = (perfil && perfil.ffId) || "";
     $("apodo").value = perfil ? perfil.apodo : "";
     $("b-cancel-edit").style.display = editando ? "block" : "none";
     show("s-ffid");
@@ -392,7 +422,7 @@
     if (!user) { show("s-welcome"); return; }
     const ffId = $("ffid").value.replace(/\D/g, "");
     const apodo = $("apodo").value.trim();
-    if (ffId.length < 6 || ffId.length > 13) { m.textContent = "El ID de Free Fire tiene entre 6 y 13 números."; return; }
+    if ($("ffid").value.trim() && (ffId.length < 6 || ffId.length > 13)) { m.textContent = "El ID de Free Fire tiene entre 6 y 13 números. Si no lo tienes, déjalo vacío."; return; }
     if (apodo.length < 2) { m.textContent = "Escribe tu apodo (mínimo 2 letras)."; return; }
     $("b-save").disabled = true;
     ok(m, "Guardando...");
@@ -413,17 +443,28 @@
     }
   });
 
+  async function cargarPerfil(user) {
+    $("txt-cargando").textContent = "Cargando tu perfil...";
+    $("b-reintentar").style.display = "none";
+    try {
+      const snap = await getDoc(doc(db, "jugadores", user.uid));
+      perfil = snap.exists() ? snap.data() : null;
+    } catch (e) {
+      // Sin conexión no sabemos si ya tiene perfil: no lo mandamos a crear uno nuevo
+      $("txt-cargando").textContent = "No se pudo cargar tu perfil. Revisa tu internet.";
+      $("b-reintentar").style.display = "block";
+      return;
+    }
+    if (auth.currentUser?.uid !== user.uid) return;
+    if (perfil && perfil.apodo) iniciarChats(user);
+    else abrirEditor(false);
+  }
+  $("b-reintentar").addEventListener("click", () => auth.currentUser && cargarPerfil(auth.currentUser));
+
   onAuthStateChanged(auth, async (user) => {
     if (user) {
       show("s-loading");
-      try {
-        const snap = await getDoc(doc(db, "jugadores", user.uid));
-        perfil = snap.exists() ? snap.data() : null;
-      } catch (e) {
-        perfil = null;
-      }
-      if (perfil && perfil.ffId && perfil.apodo) iniciarChats(user);
-      else abrirEditor(false);
+      cargarPerfil(user);
     } else {
       perfil = null;
       detenerChats();
@@ -453,6 +494,50 @@
     $("panel-reporte").style.display = "none";
     $("b-opciones").setAttribute("aria-expanded", "false");
   }
+
+  // ---- Invitaciones: enlace ?con={uid} ----
+  const uidValido = (t) => /^[A-Za-z0-9_-]{6,128}$/.test(t || "");
+  let invitacion = new URLSearchParams(location.search).get("con");
+  try {
+    if (uidValido(invitacion)) localStorage.setItem("zgg-invitacion", invitacion);
+    else invitacion = localStorage.getItem("zgg-invitacion");
+  } catch (_) {}
+  if (!uidValido(invitacion)) invitacion = null;
+  $("aviso-invitacion").style.display = invitacion ? "block" : "none";
+
+  function olvidarInvitacion() {
+    invitacion = null;
+    $("aviso-invitacion").style.display = "none";
+    try { localStorage.removeItem("zgg-invitacion"); } catch (_) {}
+    history.replaceState(null, "", location.pathname);
+  }
+  async function procesarInvitacion(user) {
+    const uid = invitacion;
+    if (!uid) return;
+    if (uid === user.uid) { olvidarInvitacion(); return; }
+    try {
+      const snap = await getDoc(doc(db, "jugadores", uid));
+      if (auth.currentUser?.uid !== user.uid) return;
+      olvidarInvitacion();
+      if (!snap.exists()) { $("m-buscar").textContent = "Esa invitación ya no funciona. Pide otro enlace."; return; }
+      const j = snap.data();
+      abrirChat({ uid, apodo: j.apodo, ffId: j.ffId || "" });
+    } catch (e) {
+      $("m-buscar").textContent = "No se pudo abrir la invitación. Recarga la página.";
+    }
+  }
+  const miEnlace = () => location.origin + location.pathname + "?con=" + auth.currentUser.uid;
+  $("b-invitar").addEventListener("click", () => {
+    if (!auth.currentUser) return;
+    const texto = "Chatea conmigo en Zona GG 🎮 Entra aquí y se abre nuestro chat: " + miEnlace();
+    window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+  });
+  $("b-copiar").addEventListener("click", async () => {
+    if (!auth.currentUser) return;
+    try { await navigator.clipboard.writeText(miEnlace()); ok($("m-buscar"), "Enlace copiado. Mándaselo a tu amigo."); }
+    catch (_) { prompt("Copia tu enlace:", miEnlace()); }
+  });
+  $("b-agregar-id").addEventListener("click", () => abrirEditor(true));
 
   const horaDe = (ts) => {
     if (!ts || !ts.toDate) return "";
@@ -489,6 +574,7 @@
     $("buscar").value = "";
     $("resultado").textContent = "";
     show("s-chats");
+    procesarInvitacion(user);
     const q = query(collection(db, "chats"), where("miembros", "array-contains", user.uid));
     stopLista = onSnapshot(q, (snap) => {
       const lista = $("lista-chats");
@@ -567,7 +653,7 @@
       await setDoc(ref, {
         miembros,
         nombres: { [user.uid]: perfil.apodo, [otro.uid]: otro.apodo },
-        ffIds: { [user.uid]: perfil.ffId, [otro.uid]: otro.ffId || "" }
+        ffIds: { [user.uid]: perfil.ffId || "", [otro.uid]: otro.ffId || "" }
       }, { merge: true });
     } catch (e) {
       $("m-conv").textContent = "No se pudo abrir el chat: " + (e.code || e.message);
@@ -702,7 +788,7 @@
     } catch (e) {
       // Si no se pudo borrar la cuenta, devolvemos el perfil para no dejarla a medias
       if (perfil && auth.currentUser) {
-        setDoc(doc(db, "jugadores", auth.currentUser.uid), { ffId: perfil.ffId, apodo: perfil.apodo, actualizado: serverTimestamp() }, { merge: true }).catch(() => {});
+        setDoc(doc(db, "jugadores", auth.currentUser.uid), { ffId: perfil.ffId || "", apodo: perfil.apodo, actualizado: serverTimestamp() }, { merge: true }).catch(() => {});
       }
       m.textContent = e.code === "auth/requires-recent-login"
         ? "Por seguridad, cierra sesión, vuelve a entrar y toca Borrar mi cuenta otra vez."
