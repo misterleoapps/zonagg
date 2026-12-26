@@ -4,17 +4,40 @@ service cloud.firestore {
 
     function logueado() { return request.auth != null; }
 
+    // Reservas de ID de Free Fire: ids/{ffId} = { uid }. Un ID solo puede estar en una cuenta.
+
+    match /ids/{ffId} {
+      allow get: if logueado();
+      allow create: if logueado()
+        && ffId.matches('^[0-9]{6,13}$')
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/jugadores/$(request.auth.uid)).data.ffId == ffId;
+      allow delete: if logueado()
+        && resource.data.uid == request.auth.uid
+        && (!existsAfter(/databases/$(database)/documents/jugadores/$(request.auth.uid))
+          || getAfter(/databases/$(database)/documents/jugadores/$(request.auth.uid)).data.ffId != ffId);
+    }
+
     match /jugadores/{uid} {
+      // Al cambiar o quitar el ID (o borrar la cuenta) hay que soltar la reserva anterior
+      function soltoIdAnterior() {
+        return resource.data.ffId == ''
+          || !existsAfter(/databases/$(database)/documents/ids/$(resource.data.ffId))
+          || getAfter(/databases/$(database)/documents/ids/$(resource.data.ffId)).data.uid != uid;
+      }
       allow read: if logueado();
       allow create, update: if logueado()
         && request.auth.uid == uid
         && request.resource.data.keys().hasOnly(['ffId', 'apodo', 'creado', 'actualizado'])
         && request.resource.data.ffId is string
-        && (request.resource.data.ffId == '' || request.resource.data.ffId.matches('^[0-9]{6,13}$'))
+        && (request.resource.data.ffId == '' || (request.resource.data.ffId.matches('^[0-9]{6,13}$')
+          && getAfter(/databases/$(database)/documents/ids/$(request.resource.data.ffId)).data.uid == uid))
+        && (resource == null || resource.data.ffId == request.resource.data.ffId || soltoIdAnterior())
         && request.resource.data.apodo is string
         && request.resource.data.apodo.size() >= 2
         && request.resource.data.apodo.size() <= 24;
-      allow delete: if logueado() && request.auth.uid == uid;
+      allow delete: if logueado() && request.auth.uid == uid && soltoIdAnterior();
     }
 
     match /chats/{chatId} {

@@ -5,6 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Zona GG</title>
 <meta name="theme-color" content="#050805">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zona GG">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icono-192.png">
+<link rel="apple-touch-icon" href="icono-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -243,6 +250,8 @@
       <div>Cuenta: <b id="u-id"></b></div>
     </div>
     <button class="ghost" id="b-edit">Editar perfil</button>
+    <button class="ghost" id="b-instalar" style="border-color:#39FF14;color:#39FF14">Instalar Zona GG en mi celular</button>
+    <p class="card" id="ayuda-instalar" style="display:none;margin:0"></p>
     <div class="grow"></div>
     <button class="ghost" id="b-logout">Cerrar sesión</button>
     <button class="link" id="b-borrar" style="color:#FF6B6B">Borrar mi cuenta</button>
@@ -262,7 +271,7 @@
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import {
     getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, serverTimestamp,
-    collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot, increment, deleteDoc, arrayUnion, arrayRemove
+    collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot, increment, arrayUnion, arrayRemove, runTransaction
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -416,6 +425,38 @@
   $("b-edit").addEventListener("click", () => abrirEditor(true));
   $("b-cancel-edit").addEventListener("click", () => auth.currentUser && pintarPerfil(auth.currentUser));
 
+  // Guarda el perfil y reserva el ID de Free Fire en ids/{ffId}, para que no se repita.
+  // El ID es opcional: si está vacío no se reserva nada.
+  async function guardarPerfil(uid, ffId, apodo) {
+    await runTransaction(db, async (t) => {
+      const refJ = doc(db, "jugadores", uid);
+      const antes = await t.get(refJ);
+      const idViejo = (antes.exists() && antes.data().ffId) || "";
+      const reserva = ffId ? await t.get(doc(db, "ids", ffId)) : null;
+      const vieja = idViejo && idViejo !== ffId ? await t.get(doc(db, "ids", idViejo)) : null;
+      if (reserva && reserva.exists() && reserva.data().uid !== uid) throw { code: "id-ocupado" };
+      const datos = { ffId, apodo, actualizado: serverTimestamp() };
+      if (!antes.exists()) datos.creado = serverTimestamp();
+      t.set(refJ, datos, { merge: true });
+      if (reserva && !reserva.exists()) t.set(doc(db, "ids", ffId), { uid });
+      if (vieja && vieja.exists() && vieja.data().uid === uid) t.delete(doc(db, "ids", idViejo));
+    });
+  }
+  async function borrarPerfil(uid, ffId) {
+    await runTransaction(db, async (t) => {
+      const reserva = ffId ? await t.get(doc(db, "ids", ffId)) : null;
+      t.delete(doc(db, "jugadores", uid));
+      if (reserva && reserva.exists() && reserva.data().uid === uid) t.delete(doc(db, "ids", ffId));
+    });
+  }
+  // Perfiles creados antes de este cambio: reservan su ID al entrar
+  async function reservarIdViejo(uid, ffId) {
+    try {
+      const ref = doc(db, "ids", ffId);
+      if (!(await getDoc(ref)).exists()) await setDoc(ref, { uid });
+    } catch (_) {}
+  }
+
   $("b-save").addEventListener("click", async () => {
     const m = $("m-ff");
     const user = auth.currentUser;
@@ -427,15 +468,15 @@
     $("b-save").disabled = true;
     ok(m, "Guardando...");
     try {
-      const datos = { ffId, apodo, actualizado: serverTimestamp() };
-      if (!perfil) datos.creado = serverTimestamp();
-      await setDoc(doc(db, "jugadores", user.uid), datos, { merge: true });
+      await guardarPerfil(user.uid, ffId, apodo);
       const editando = !!perfil;
       perfil = { ...(perfil || {}), ffId, apodo };
       if (editando) pintarPerfil(user); else iniciarChats(user);
     } catch (e) {
       m.classList.remove("ok");
-      m.textContent = e.code === "permission-denied"
+      m.textContent = e.code === "id-ocupado"
+        ? "Ese ID de Free Fire ya está en otra cuenta. Revísalo o déjalo vacío. Si es tuyo, escríbenos a misterleo.apps@gmail.com."
+        : e.code === "permission-denied"
         ? "Sin permiso para guardar. Revisa las reglas de Firestore."
         : "No se pudo guardar: " + (e.code || e.message);
     } finally {
@@ -456,6 +497,7 @@
       return;
     }
     if (auth.currentUser?.uid !== user.uid) return;
+    if (perfil && perfil.ffId) reservarIdViejo(user.uid, perfil.ffId);
     if (perfil && perfil.apodo) iniciarChats(user);
     else abrirEditor(false);
   }
@@ -772,6 +814,21 @@
     }
   });
 
+  // ---- Instalar en el celular ----
+  let avisoInstalar = null;
+  const yaInstalada = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  if (yaInstalada()) $("b-instalar").style.display = "none";
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); avisoInstalar = e; });
+  window.addEventListener("appinstalled", () => { $("b-instalar").style.display = "none"; $("ayuda-instalar").style.display = "none"; });
+  $("b-instalar").addEventListener("click", async () => {
+    if (avisoInstalar) { const a = avisoInstalar; avisoInstalar = null; a.prompt(); return; }
+    const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    $("ayuda-instalar").textContent = iphone
+      ? "En Safari toca el botón Compartir y elige Agregar a inicio."
+      : "En Chrome toca el menú de los tres puntos y elige Agregar a la pantalla principal o Instalar app.";
+    $("ayuda-instalar").style.display = "block";
+  });
+
   // ---- Borrar cuenta ----
   $("b-borrar").addEventListener("click", async () => {
     const user = auth.currentUser;
@@ -780,7 +837,7 @@
     if (!confirm("¿Seguro que quieres borrar tu cuenta de Zona GG? Se borrará tu perfil y no se puede deshacer.")) return;
     m.classList.remove("ok");
     try {
-      await deleteDoc(doc(db, "jugadores", user.uid));
+      await borrarPerfil(user.uid, perfil && perfil.ffId);
       await deleteUser(user);
       perfil = null;
       show("s-welcome");
@@ -788,7 +845,7 @@
     } catch (e) {
       // Si no se pudo borrar la cuenta, devolvemos el perfil para no dejarla a medias
       if (perfil && auth.currentUser) {
-        setDoc(doc(db, "jugadores", auth.currentUser.uid), { ffId: perfil.ffId || "", apodo: perfil.apodo, actualizado: serverTimestamp() }, { merge: true }).catch(() => {});
+        guardarPerfil(auth.currentUser.uid, perfil.ffId || "", perfil.apodo).catch(() => {});
       }
       m.textContent = e.code === "auth/requires-recent-login"
         ? "Por seguridad, cierra sesión, vuelve a entrar y toca Borrar mi cuenta otra vez."
