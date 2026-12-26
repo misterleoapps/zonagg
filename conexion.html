@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Prueba de conexión – Zona GG</title>
+<meta name="theme-color" content="#050805">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#050805;color:#E8FFE3;font-family:system-ui,sans-serif;font-size:16px;line-height:1.35}
+  main{max-width:440px;margin:0 auto;padding:18px 20px 28px}
+  h1{color:#39FF14;font-size:22px;margin:0 0 6px}
+  h2{color:#B8E6B0;font-size:15px;margin:16px 0 4px}
+  p{margin:0 0 8px;color:#C9EEC2}
+  .pais{border:1px solid #1F3A1F;border-radius:12px;background:#0A120A;padding:10px 14px;margin:10px 0 0}
+  .f{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #1F3A1F}
+  .r{font-weight:700;white-space:nowrap;color:#7FA87A}
+  .si{color:#39FF14}.no{color:#FF6B6B}.quiza{color:#FFD23F}
+  button{width:100%;height:50px;margin-top:16px;border:0;border-radius:12px;background:#39FF14;color:#041004;font-size:16px;font-weight:700}
+  button:disabled{opacity:.5}
+  small{display:block;margin-top:10px;color:#7FA87A}
+</style>
+</head>
+<body>
+<main>
+  <h1>Prueba de conexión</h1>
+  <p><b>Apaga el VPN</b>, toca el botón y manda una captura cuando termine.</p>
+  <div class="pais" id="pais">País de la conexión: todavía sin revisar</div>
+  <h2>Lo que usa Zona GG hoy</h2><div id="hoy"></div>
+  <h2>Otras opciones</h2><div id="otras"></div>
+  <button id="b" type="button">EMPEZAR</button>
+  <small id="fin" role="status">Esta página no guarda ni envía tus datos a Zona GG.</small>
+</main>
+<script>
+  const CLAVE = "AIzaSyBLL2R7S1BLucBOhE-PVFGtJXiDmoqrYIM", PROYECTO = "zona-9556b";
+  const conLimite = (f, ms = 15000) => {
+    const c = new AbortController();
+    return Promise.race([f(c.signal), new Promise((_, no) => setTimeout(() => { c.abort(); no(new Error("tiempo")); }, ms))]);
+  };
+  // Google contesta en JSON aunque diga que no; un bloqueo por país contesta otra cosa o nada
+  const json = async (url, opciones, vale) => {
+    const r = await conLimite(signal => fetch(url, { cache: "no-store", signal, ...opciones }));
+    return vale(await r.json(), r.status) ? "si" : "raro " + r.status;
+  };
+  const script = (url) => conLimite(() => new Promise((si, no) => {
+    const s = document.createElement("script");
+    s.src = url; s.onload = () => si("si"); s.onerror = () => no(new Error("carga"));
+    document.head.append(s);
+  }));
+  // Aquí solo sabemos si el servidor contestó, no qué contestó
+  const contesta = (url) => conLimite(signal => fetch(url, { mode: "no-cors", cache: "no-store", signal })).then(() => "quiza");
+
+  const PRUEBAS = {
+    hoy: [
+      ["Archivos de Firebase", () => conLimite(() => import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js")).then(() => "si")],
+      ["Crear cuenta y entrar", () => json("https://identitytoolkit.googleapis.com/v1/projects?key=" + CLAVE, {}, j => !!j.projectId)],
+      ["Mantener la sesión", () => json("https://securetoken.googleapis.com/v1/token?key=" + CLAVE, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=refresh_token&refresh_token=prueba" }, (j, s) => s === 400 && !!j.error)],
+      ["Chats y mensajes", () => json("https://firestore.googleapis.com/v1/projects/" + PROYECTO + "/databases/(default)/documents/jugadores/prueba?key=" + CLAVE, {}, j => ["PERMISSION_DENIED", "UNAUTHENTICATED"].includes(j.error && j.error.status))],
+      ["Botón de Google", () => script("https://apis.google.com/js/api.js")],
+      ["Código por SMS", () => script("https://www.google.com/recaptcha/api.js?render=explicit")]
+    ],
+    otras: [
+      ["Cloudflare", async () => { const t = await traza(); return t.loc ? "si" : "raro"; }],
+      ["Supabase", () => contesta("https://api.supabase.com/")],
+      ["Amazon (AWS)", () => contesta("https://dynamodb.us-east-1.amazonaws.com/ping")]
+    ]
+  };
+  async function traza() {
+    const r = await conLimite(signal => fetch("https://www.cloudflare.com/cdn-cgi/trace", { cache: "no-store", signal }));
+    return Object.fromEntries((await r.text()).trim().split("\n").map(x => x.split("=")));
+  }
+  const filas = {};
+  for (const g in PRUEBAS) PRUEBAS[g].forEach(([nombre]) => {
+    const f = document.createElement("div"); f.className = "f";
+    const n = document.createElement("span"); n.textContent = nombre;
+    const r = document.createElement("span"); r.className = "r"; r.textContent = "–";
+    f.append(n, r); document.getElementById(g).append(f); filas[nombre] = r;
+  });
+  const pinta = (r, clase, texto) => { r.className = "r " + clase; r.textContent = texto; };
+
+  document.getElementById("b").addEventListener("click", async () => {
+    const b = document.getElementById("b"), pais = document.getElementById("pais"), fin = document.getElementById("fin");
+    b.disabled = true; b.textContent = "REVISANDO...";
+    fin.textContent = "Puede tardar hasta un minuto.";
+    pais.textContent = "País de la conexión: revisando...";
+    const hora = new Date().toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" });
+    const buscaPais = traza().then(t => {
+      let nombre = t.loc;
+      try { nombre = new Intl.DisplayNames(["es"], { type: "region" }).of(t.loc); } catch (_) {}
+      pais.textContent = "País de la conexión: " + nombre + ". Si no es tu país, tienes el VPN encendido.";
+    }).catch(() => { pais.textContent = "País de la conexión: no se pudo saber."; });
+    await Promise.all([buscaPais, ...Object.values(PRUEBAS).flat().map(async ([nombre, prueba]) => {
+      const r = filas[nombre];
+      pinta(r, "", "Revisando...");
+      try {
+        const x = await prueba();
+        if (x === "si") pinta(r, "si", "✓ Funciona");
+        else if (x === "quiza") pinta(r, "quiza", "Contesta");
+        else pinta(r, "no", "✗ Bloqueado (" + x + ")");
+      } catch (e) { pinta(r, "no", e.message === "tiempo" ? "✗ No contesta" : "✗ No funciona"); }
+    })]);
+    fin.textContent = "Listo, revisado a las " + hora + ". Manda una captura de esta pantalla.";
+    b.disabled = false; b.textContent = "PROBAR OTRA VEZ";
+  });
+</script>
+</body>
+</html>
