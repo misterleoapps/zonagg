@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Zona GG</title>
 <meta name="theme-color" content="#050805">
 <meta name="mobile-web-app-capable" content="yes">
@@ -47,7 +47,7 @@
   .grecaptcha-badge{visibility:hidden !important}
   .recap{margin:0;text-align:center;font-size:12px;color:#5E7F5A;line-height:1.4}
   .recap a{color:#7FA87A}
-  #s-conv.on{position:fixed;top:0;right:0;bottom:0;left:0;max-width:440px;margin:0 auto;background:#050805;z-index:5;padding:max(16px, env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom))}
+  #s-conv.on{position:fixed;top:var(--vv-arriba,0px);right:0;left:0;height:var(--vv-alto,100dvh);min-height:0;max-width:440px;margin:0 auto;background:#050805;z-index:5;padding:max(16px, env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom))}
   .avatar{width:44px;height:44px;flex-shrink:0;border-radius:50%;border:2px solid #39FF14;display:flex;align-items:center;justify-content:center;font-family:Orbitron,sans-serif;font-weight:800;font-size:18px;color:#39FF14;background:#050805}
   .item{display:flex;align-items:center;gap:12px;width:100%;height:auto;min-height:68px;padding:10px 14px;border-radius:14px;background:#0A120A;border:1px solid #1F3A1F;color:#E8FFE3;text-align:left;font-family:Rajdhani,sans-serif;letter-spacing:0;font-weight:600;font-size:16px}
   .item .t{min-width:0;flex-grow:1}
@@ -303,7 +303,7 @@
     <div id="mensajes" style="flex-grow:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;padding:4px 0;min-height:0"></div>
     <p class="msg" id="m-conv" style="min-height:0"></p>
     <form id="f-enviar" class="row" style="padding-top:6px">
-      <input id="texto" type="text" maxlength="1000" autocomplete="off" placeholder="Escribe un mensaje..." aria-label="Mensaje">
+      <input id="texto" type="text" enterkeyhint="send" maxlength="1000" autocomplete="off" placeholder="Escribe un mensaje..." aria-label="Mensaje">
       <button class="btn" type="submit" aria-label="Enviar" style="width:56px;flex-shrink:0;padding:0;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#041004" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg></button>
     </form>
   </section>
@@ -1447,8 +1447,27 @@
     } catch (e) { $("m-buscar").textContent = "No se pudo salir del grupo: " + (e.code || e.message); }
   });
 
+  // ---- Teclado ----
+  // El chat ocupa solo la parte de la pantalla que el teclado deja a la vista, con el último mensaje visible
+  const vv = window.visualViewport;
+  function ajustarTeclado() {
+    if (vv.scale > 1.01) return; // está haciendo zoom, no es el teclado
+    const box = $("mensajes");
+    const abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const alto = Math.round(vv.height) + "px", raiz = document.documentElement.style;
+    const cambio = raiz.getPropertyValue("--vv-alto") !== alto;
+    raiz.setProperty("--vv-alto", alto);
+    raiz.setProperty("--vv-arriba", Math.round(vv.offsetTop) + "px");
+    if (cambio && abajo) box.scrollTop = box.scrollHeight;
+  }
+  if (vv) {
+    vv.addEventListener("resize", ajustarTeclado);
+    vv.addEventListener("scroll", ajustarTeclado);
+    ajustarTeclado();
+  }
+
   // ---- Versión nueva ----
-  const VERSION = 7; // subir junto con version.json en cada publicación
+  const VERSION = 8; // subir junto con version.json en cada publicación
   let versionNueva = 0;
   async function revisarVersion() {
     try {
