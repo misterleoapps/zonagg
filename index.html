@@ -62,6 +62,11 @@
   .marca{display:flex;align-items:center;gap:12px;margin:0;font-size:18px;font-weight:600;color:#E8FFE3;letter-spacing:0;min-height:44px;cursor:pointer}
   .marca input{width:24px;height:24px;flex-shrink:0;padding:0;margin:0;accent-color:#39FF14}
   .juego input[type=text]{margin-bottom:8px}
+  .avatar,#p-avatar,.badge,button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  .estado{font-size:14px;color:#7FA87A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .estado.on{color:#39FF14;font-weight:700}
+  .palomas{font-weight:700;letter-spacing:-3px;margin:0 3px 0 5px}
+  .hora.leido{opacity:1;color:#0B2FB8;font-weight:700}
   .hora{display:block;font-size:12px;opacity:.65;margin-top:2px;text-align:right}
 </style>
 </head>
@@ -172,6 +177,10 @@
       <label class="marca" for="ver-tel"><input id="ver-tel" type="checkbox"> Que me encuentren por mi número</label>
       <p class="fine" style="text-align:left">Solo te encuentra quien ya tiene tu número. No se muestra en tu perfil.</p>
     </div>
+    <div id="caja-linea">
+      <label class="marca" for="ver-linea"><input id="ver-linea" type="checkbox" checked> Mostrar cuando estoy en línea</label>
+      <p class="fine" style="text-align:left">Lo ven solo las personas con las que tienes un chat, menos las bloqueadas.</p>
+    </div>
     <div id="caja-juegos">
       <p style="margin:0 0 4px;font-size:15px;font-weight:700;color:#B8E6B0;letter-spacing:1px">MIS JUEGOS (OPCIONAL)</p>
       <div id="juegos"></div>
@@ -215,7 +224,8 @@
       <div class="avatar" id="c-avatar" aria-hidden="true"></div>
       <div style="min-width:0">
         <div id="c-nombre" style="font-family:Orbitron,sans-serif;font-weight:800;font-size:17px;color:#E8FFE3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
-        <div id="c-ffid" style="font-size:14px;color:#7FA87A"></div>
+        <div id="c-ffid" class="estado"></div>
+        <div id="c-estado" class="estado" role="status"></div>
       </div>
       <button class="back" id="b-opciones" aria-label="Opciones del chat" aria-expanded="false" style="margin-left:auto;flex-shrink:0"><svg width="22" height="22" viewBox="0 0 24 24" fill="#39FF14" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
     </div>
@@ -288,7 +298,7 @@
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
   import {
     getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, serverTimestamp,
-    collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot, increment, arrayUnion, arrayRemove, runTransaction
+    collection, query, where, orderBy, limit, limitToLast, getDocs, onSnapshot, increment, deleteDoc, arrayUnion, arrayRemove, runTransaction
   } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
   const firebaseConfig = {
@@ -413,8 +423,8 @@
   });
 
   // ---- Sesión ----
-  $("b-logout").addEventListener("click", () => signOut(auth));
-  $("b-logout2").addEventListener("click", () => signOut(auth));
+  $("b-logout").addEventListener("click", salir);
+  $("b-logout2").addEventListener("click", salir);
 
   // ---- Perfil del jugador (Firestore: jugadores/{uid}) ----
   function pintarPerfil(user) {
@@ -499,6 +509,8 @@
     $("ff-title").textContent = editando ? "EDITAR PERFIL" : "CREA TU PERFIL";
     $("ff-sub").textContent = editando ? "Cambia lo que quieras y guarda." : "Así te verán los demás. Tus juegos los puedes agregar después.";
     $("caja-juegos").style.display = editando ? "block" : "none";
+    $("caja-linea").style.display = editando ? "block" : "none";
+    $("ver-linea").checked = !oculto;
     ponerJuegos(perfil);
     $("apodo").value = perfil ? perfil.apodo : "";
     $("usuario").value = perfil && perfil.usuario ? "@" + perfil.usuario : "";
@@ -575,6 +587,8 @@
       if (antes.exists()) t.delete(refJ);
       mias.forEach(ref => t.delete(ref));
     });
+    clearInterval(relojLatido); presenciaLista = false;
+    await deleteDoc(doc(db, "presencia", user.uid)).catch(() => {});
     return conTel;
   }
   // Perfiles creados antes de este cambio: reservan su ID al entrar
@@ -605,6 +619,7 @@
       await guardarPerfil(user, { ffId, apodo, usuario, juegos }, verTel);
       const editando = !!perfil;
       perfil = { ...(perfil || {}), ffId, apodo, usuario, juegos };
+      if (editando && $("ver-linea").checked === oculto) { oculto = !oculto; latido(); }
       if (editando) pintarPerfil(user); else iniciarChats(user);
     } catch (e) {
       m.classList.remove("ok");
@@ -646,21 +661,89 @@
     } else {
       perfil = null;
       detenerChats();
+      detenerPresencia();
       const enSesion = ["s-home", "s-ffid", "s-loading", "s-chats", "s-conv"].some(id => $(id).classList.contains("on"));
       if (enSesion) show("s-welcome");
     }
   });
 
+  // ---- En línea ----
+  // presencia/{uid} = { enLinea, visto, oculto }. Se renueva cada minuto con la app a la vista;
+  // si deja de renovarse (sin internet, app cerrada) los demás lo ven desconectado.
+  const LATIDO = 60000, VENCE = 150000;
+  const aLaVista = () => document.visibilityState === "visible";
+  let oculto = false, relojLatido = null, presenciaLista = false;
+  async function latido(enLinea = aLaVista()) {
+    const user = auth.currentUser;
+    if (!user || !presenciaLista) return;
+    const datos = oculto ? { enLinea: false, oculto: true } : { enLinea, visto: serverTimestamp(), oculto: false };
+    try { await setDoc(doc(db, "presencia", user.uid), datos); } catch (_) {}
+  }
+  async function iniciarPresencia(user) {
+    if (presenciaLista) return;
+    try {
+      const snap = await getDoc(doc(db, "presencia", user.uid));
+      if (auth.currentUser?.uid !== user.uid) return;
+      oculto = !!(snap.exists() && snap.data().oculto);
+    } catch (_) { return; }
+    presenciaLista = true;
+    latido();
+    clearInterval(relojLatido);
+    relojLatido = setInterval(() => { if (aLaVista() && !oculto) latido(); }, LATIDO);
+  }
+  function detenerPresencia() {
+    clearInterval(relojLatido);
+    presenciaLista = false; oculto = false;
+  }
+  async function salir() {
+    // Sin internet no esperamos: a los demás se les vence solo
+    await Promise.race([latido(false), new Promise(f => setTimeout(f, 1500))]);
+    signOut(auth);
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (!oculto) latido();
+    if (aLaVista()) marcarLeido();
+  });
+
+  // Presencia de la persona con la que chateo
+  let stopPresencia = null, presenciaOtro = null;
+  function dejarPresencia() {
+    if (stopPresencia) { stopPresencia(); stopPresencia = null; }
+    presenciaOtro = null;
+    pintarPresencia();
+  }
+  function seguirPresencia() {
+    if (stopPresencia || !chatActual) return;
+    const uid = chatActual.otro;
+    stopPresencia = onSnapshot(doc(db, "presencia", uid), (d) => {
+      if (!chatActual || chatActual.otro !== uid) return;
+      presenciaOtro = d.exists() ? d.data({ serverTimestamps: "estimate" }) : null;
+      pintarPresencia();
+    }, () => { stopPresencia = null; presenciaOtro = null; pintarPresencia(); });
+  }
+  function pintarPresencia() {
+    const el = $("c-estado"), p = presenciaOtro;
+    const visto = p && !p.oculto && p.visto ? p.visto.toMillis() : 0;
+    const on = !!visto && p.enLinea && Date.now() - visto < VENCE;
+    const texto = !visto ? "" : on ? "● En línea" : "Desconectado · últ. vez " + horaDe(p.visto);
+    if (el.textContent !== texto) el.textContent = texto;
+    el.classList.toggle("on", on);
+  }
+  setInterval(() => { if (presenciaOtro) pintarPresencia(); }, 20000);
+
   // ---- Chats ----
   // chats/{uidA_uidB}: miembros [uidA, uidB] (ordenados), nombres {uid: apodo}, ffIds {uid: ffId},
-  //                    ultimo, ultimoDe, actualizado
+  //                    ultimo, ultimoDe, actualizado, recibido {uid: fecha}, leido {uid: fecha}
   // chats/{id}/mensajes/{auto}: de, texto, fecha
+  let burbujas = []; // [{ el, fecha, mio, pendiente }] del chat abierto
   let stopLista = null, stopMensajes = null, stopChatDoc = null, chatActual = null;
 
   function cerrarChat() {
     if (stopMensajes) { stopMensajes(); stopMensajes = null; }
     if (stopChatDoc) { stopChatDoc(); stopChatDoc = null; }
     chatActual = null;
+    burbujas = [];
+    dejarPresencia();
     ocultarMenus();
   }
   function detenerChats() {
@@ -753,6 +836,7 @@
     $("buscar").value = "";
     $("resultado").textContent = "";
     show("s-chats");
+    iniciarPresencia(user);
     procesarInvitacion(user);
     const q = query(collection(db, "chats"), where("miembros", "array-contains", user.uid));
     stopLista = onSnapshot(q, (snap) => {
@@ -771,8 +855,13 @@
           ? (c.ultimoDe === user.uid ? "Tú: " : "") + c.ultimo + (c.actualizado ? " · " + horaDe(c.actualizado) : "")
           : "Chat nuevo";
         let nuevos = (c.noLeidos && c.noLeidos[user.uid]) || 0;
-        // Si tengo este chat abierto, lo marco como leído
-        if (chatActual && chatActual.id === c.id && nuevos > 0) {
+        // Aviso que este mensaje ya llegó a mi celular
+        const mia = c.recibido?.[user.uid]?.toMillis?.() || 0;
+        if (!bloqueado && c.ultimoDe === otro && c.actualizado && c.actualizado.toMillis() > mia) {
+          updateDoc(doc(db, "chats", c.id), { ["recibido." + user.uid]: c.actualizado }).catch(() => {});
+        }
+        // Si tengo este chat abierto y a la vista, lo marco como leído
+        if (chatActual && chatActual.id === c.id && nuevos > 0 && aLaVista()) {
           updateDoc(chatActual.ref, { ["noLeidos." + user.uid]: 0 }).catch(() => {});
           nuevos = 0;
         }
@@ -885,14 +974,22 @@
     pintarBloqueo();
     stopChatDoc = onSnapshot(ref, (d) => {
       if (!chatActual || chatActual.id !== chatId) return;
-      chatActual.bloqueadoPor = (d.data() && d.data().bloqueadoPor) || [];
+      const c = d.data() || {};
+      chatActual.bloqueadoPor = c.bloqueadoPor || [];
+      chatActual.recibido = c.recibido || {};
+      chatActual.leido = c.leido || {};
+      chatActual.cargado = true;
       pintarBloqueo();
+      if (chatActual.bloqueadoPor.length) dejarPresencia(); else seguirPresencia();
+      pintarPalomas();
+      marcarLeido();
     }, () => {});
     updateDoc(ref, { ["noLeidos." + user.uid]: 0 }).catch(() => {});
     const q = query(collection(ref, "mensajes"), orderBy("fecha"), limitToLast(100));
     stopMensajes = onSnapshot(q, (snap) => {
       const box = $("mensajes");
       box.textContent = "";
+      burbujas = [];
       snap.docs.forEach(d => {
         const msg = d.data({ serverTimestamps: "estimate" });
         const b = document.createElement("div");
@@ -900,10 +997,13 @@
         b.textContent = msg.texto;
         const h = document.createElement("span");
         h.className = "hora"; h.textContent = horaDe(msg.fecha);
+        burbujas.push({ el: h, fecha: msg.fecha, mio: msg.de === user.uid, pendiente: d.metadata.hasPendingWrites });
         b.append(h);
         box.append(b);
       });
+      pintarPalomas();
       box.scrollTop = box.scrollHeight;
+      marcarLeido();
     }, (e) => {
       $("m-conv").textContent = "No se pudieron cargar los mensajes: " + (e.code || e.message);
     });
@@ -914,6 +1014,39 @@
     cerrarChat();
     show("s-chats");
   });
+
+  // ---- Enviado / recibido / leído ----
+  function pintarPalomas() {
+    if (!chatActual) return;
+    const leido = chatActual.leido?.[chatActual.otro]?.toMillis?.() || 0;
+    const recibido = Math.max(leido, chatActual.recibido?.[chatActual.otro]?.toMillis?.() || 0);
+    const mios = burbujas.filter(b => b.mio);
+    mios.forEach((b, i) => {
+      const t = b.fecha?.toMillis?.() || 0;
+      const estado = b.pendiente ? "Enviando" : t <= leido ? "Leído" : t <= recibido ? "Recibido" : "Enviado";
+      b.el.textContent = horaDe(b.fecha);
+      b.el.classList.toggle("leido", estado === "Leído");
+      const p = document.createElement("span");
+      p.className = "palomas";
+      p.textContent = estado === "Enviando" ? "…" : estado === "Enviado" ? "✓" : "✓✓";
+      p.setAttribute("role", "img");
+      p.setAttribute("aria-label", estado);
+      b.el.append(" ", p);
+      if (i === mios.length - 1) { p.setAttribute("aria-hidden", "true"); b.el.append(" " + estado); }
+    });
+  }
+  // Marca como leído hasta el último mensaje de la otra persona que tengo en pantalla
+  function marcarLeido() {
+    const user = auth.currentUser;
+    if (!user || !chatActual || !chatActual.cargado || !aLaVista() || chatActual.bloqueadoPor.length) return;
+    const ultimo = burbujas.filter(b => !b.mio && !b.pendiente).pop();
+    if (!ultimo || !ultimo.fecha) return;
+    const t = ultimo.fecha.toMillis();
+    if (t <= (chatActual.leido?.[user.uid]?.toMillis?.() || 0) || t <= (chatActual.marcado || 0)) return;
+    chatActual.marcado = t;
+    updateDoc(chatActual.ref, { ["leido." + user.uid]: ultimo.fecha }).catch(() => {});
+    updateDoc(chatActual.ref, { ["noLeidos." + user.uid]: 0 }).catch(() => {});
+  }
 
   // ---- Bloquear / reportar ----
   function pintarBloqueo() {
@@ -1026,6 +1159,7 @@
       // Si no se pudo borrar la cuenta, devolvemos el perfil para no dejarla a medias
       if (perfil && auth.currentUser) {
         guardarPerfil(auth.currentUser, perfil, conTel || null).catch(() => {});
+        iniciarPresencia(auth.currentUser);
       }
       m.textContent = e.code === "auth/requires-recent-login"
         ? "Por seguridad, cierra sesión, vuelve a entrar y toca Borrar mi cuenta otra vez."
